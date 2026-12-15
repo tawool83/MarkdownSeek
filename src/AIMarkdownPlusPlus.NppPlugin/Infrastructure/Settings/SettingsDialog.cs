@@ -76,9 +76,33 @@ namespace AIMarkdownPlusPlus.Infrastructure.Settings
 
         private readonly TextBox _searchExtensions = new TextBox { Width = 260 };
 
-        public SettingsDialog(PluginSettings current)
+        // 뜻 검색(임베딩). Design Ref: workspace-search §6, §7
+        private readonly CheckBox _semantic = NewCheckBox(UiText.T("뜻 검색 사용 (임베딩 색인)", "Use meaning search (embedding index)"));
+        private readonly TextBox _embeddingUrl = new TextBox { Width = 260 };
+        private readonly ComboBox _embeddingModel = NewEditableList();
+        private readonly TextBox _embeddingKey = new TextBox { Width = 200, UseSystemPasswordChar = true };
+        private readonly Button _clearKey = new Button { Text = UiText.T("지우기", "Clear"), AutoSize = true };
+        private readonly Label _keyStatus = new Label { AutoSize = true, ForeColor = SystemColors.GrayText };
+        private readonly NumericUpDown _maxFileKb = new NumericUpDown
+        {
+            Minimum = PluginSettings.MinIndexMaxFileKb,
+            Maximum = PluginSettings.MaxIndexMaxFileKb,
+            Increment = 64,
+            Width = 90,
+        };
+        private readonly Button _check = new Button { Text = UiText.T("연결 확인", "Check connection"), AutoSize = true };
+        private readonly Label _checkStatus = new Label { AutoSize = true, MaximumSize = new Size(320, 0) };
+        private readonly List<Control> _semanticRows = new List<Control>();
+        private readonly IEmbeddingProbe _probe;
+        private CancellationTokenSource _checkCancellation;
+        private string _storedKey;
+        private bool _keyCleared;
+
+        /// <param name="probe">[연결 확인]. 없으면 단추를 감춘다.</param>
+        public SettingsDialog(PluginSettings current, IEmbeddingProbe probe = null)
         {
             if (current == null) throw new ArgumentNullException(nameof(current));
+            _probe = probe;
 
             Text = PluginInfo.Name + UiText.T(" 설정", " Settings");
             FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -133,6 +157,21 @@ namespace AIMarkdownPlusPlus.Infrastructure.Settings
             CancelButton = cancel;
 
             Fill(current);
+
+            _semantic.CheckedChanged += (sender, e) => ShowSemanticRows();
+            _clearKey.Click += (sender, e) => ClearEmbeddingKey();
+            _embeddingKey.TextChanged += (sender, e) =>
+            {
+                if (_embeddingKey.Text.Length > 0 && _keyCleared)
+                {
+                    _keyCleared = false;
+                    ShowKeyStatus();
+                }
+            };
+            _check.Click += async (sender, e) => await CheckConnectionAsync();
+            _check.Visible = _probe != null;
+            FormClosed += (sender, e) => CancelCheck();
+            ShowSemanticRows();
         }
 
         /// <summary>창의 값을 설정에 옮긴다. ISettingsStore.Update 안에서 부른다.</summary>
@@ -157,6 +196,136 @@ namespace AIMarkdownPlusPlus.Infrastructure.Settings
             settings.SearchFileExtensions = string.IsNullOrWhiteSpace(_searchExtensions.Text)
                 ? PluginSettings.DefaultSearchFileExtensions
                 : _searchExtensions.Text.Trim();
+
+            settings.SemanticEnabled = _semantic.Checked;
+            settings.EmbeddingBaseUrl = string.IsNullOrWhiteSpace(_embeddingUrl.Text)
+                ? PluginSettings.DefaultEmbeddingBaseUrl
+                : _embeddingUrl.Text.Trim();
+            settings.EmbeddingModel = string.IsNullOrWhiteSpace(_embeddingModel.Text)
+                ? PluginSettings.DefaultEmbeddingModel
+                : _embeddingModel.Text.Trim();
+            settings.IndexMaxFileKb = (int)_maxFileKb.Value;
+
+            if (settings.ProtectedKeys == null) settings.ProtectedKeys = new Dictionary<string, string>();
+            string key = _embeddingKey.Text.Trim();
+            if (key.Length > 0) settings.ProtectedKeys[PluginSettings.EmbeddingKeyName] = SecretProtector.Protect(key);
+            else if (_keyCleared) settings.ProtectedKeys.Remove(PluginSettings.EmbeddingKeyName);
+        }
+
+        /// <summary>테스트용: 뜻 검색 칸들.</summary>
+        internal bool SemanticChecked
+        {
+            get { return _semantic.Checked; }
+            set { _semantic.Checked = value; }
+        }
+
+        internal string EmbeddingUrlText
+        {
+            get { return _embeddingUrl.Text; }
+            set { _embeddingUrl.Text = value; }
+        }
+
+        internal string EmbeddingModelText
+        {
+            get { return _embeddingModel.Text; }
+            set { _embeddingModel.Text = value; }
+        }
+
+        internal IReadOnlyList<string> EmbeddingModelChoices => _embeddingModel.Items.Cast<string>().ToList();
+
+        internal void TypeEmbeddingKey(string key)
+        {
+            _embeddingKey.Text = key;
+        }
+
+        /// <summary>[지우기]. 저장된 키를 지우기로 한다(확인을 누르면 지운다).</summary>
+        internal void ClearEmbeddingKey()
+        {
+            _keyCleared = true;
+            _embeddingKey.Text = "";
+            ShowKeyStatus();
+        }
+
+        internal string KeyStatus => _keyStatus.Text;
+
+        internal string CheckStatus => _checkStatus.Text;
+
+        internal bool SemanticRowsVisible => _semanticRows.All(control => control.Visible);
+
+        /// <summary>[연결 확인]. 목록을 채우고 결과를 보여 준다. 테스트도 이것을 직접 부른다.</summary>
+        internal async Task CheckConnectionAsync()
+        {
+            if (_probe == null) return;
+
+            CancelCheck();
+            var cancellation = new CancellationTokenSource();
+            _checkCancellation = cancellation;
+            var info = new EmbeddingConnectionInfo
+            {
+                BaseUrl = _embeddingUrl.Text.Trim(),
+                Model = _embeddingModel.Text.Trim(),
+                TypedKey = _embeddingKey.Text.Trim(),
+                StoredKey = _keyCleared ? null : _storedKey,
+            };
+
+            _check.Enabled = false;
+            ShowCheck(UiText.T("확인하는 중…", "Checking…"), null);
+
+            EmbeddingConnectionResult result;
+            try
+            {
+                result = await _probe.CheckAsync(info, cancellation.Token);
+            }
+            catch (Exception ex)
+            {
+                Logger.Error("Connection check failed unexpectedly", ex);
+                result = new EmbeddingConnectionResult
+                {
+                    Message = UiText.T("확인하지 못했습니다. 자세한 내용은 로그를 확인해 주세요.", "The check did not finish. See the log for details."),
+                };
+            }
+
+            if (IsDisposed || cancellation.IsCancellationRequested) return;
+            _checkCancellation = null;
+            cancellation.Dispose();
+            _check.Enabled = true;
+            ShowCheck(result.Message, result.Ok);
+
+            if (result.Models != null && result.Models.Count > 0)
+            {
+                string typed = _embeddingModel.Text;
+                _embeddingModel.Items.Clear();
+                _embeddingModel.Items.AddRange(result.Models.Cast<object>().ToArray());
+                _embeddingModel.Text = typed;
+            }
+        }
+
+        private void ShowCheck(string message, bool? ok)
+        {
+            _checkStatus.Text = message ?? "";
+            _checkStatus.ForeColor = ok == true ? Color.FromArgb(0x1a, 0x7f, 0x37) : ok == false ? Color.FromArgb(0xcf, 0x22, 0x2e) : SystemColors.GrayText;
+        }
+
+        private void CancelCheck()
+        {
+            CancellationTokenSource cancellation = _checkCancellation;
+            _checkCancellation = null;
+            if (cancellation != null) cancellation.Cancel();
+            _check.Enabled = true;
+        }
+
+        private void ShowSemanticRows()
+        {
+            foreach (Control control in _semanticRows) control.Visible = _semantic.Checked;
+        }
+
+        private void ShowKeyStatus()
+        {
+            bool stored = _storedKey != null && !_keyCleared;
+            _keyStatus.Text = stored
+                ? UiText.T("저장됨 (바꾸려면 새 키를 입력하세요)", "Stored (type a new key to replace it)")
+                : UiText.T("저장된 키 없음 (Ollama는 키 없이 씁니다)", "No key stored (Ollama needs none)");
+            _clearKey.Enabled = stored;
         }
 
         /// <summary>테스트용: 고른 화면 언어("auto", "ko", "en").</summary>
@@ -213,6 +382,16 @@ namespace AIMarkdownPlusPlus.Infrastructure.Settings
             _searchExtensions.Text = string.IsNullOrWhiteSpace(settings.SearchFileExtensions)
                 ? PluginSettings.DefaultSearchFileExtensions
                 : settings.SearchFileExtensions;
+
+            _semantic.Checked = settings.SemanticEnabled;
+            _embeddingUrl.Text = settings.EmbeddingBaseUrl ?? PluginSettings.DefaultEmbeddingBaseUrl;
+            _embeddingModel.Text = settings.EmbeddingModel ?? PluginSettings.DefaultEmbeddingModel;
+            _maxFileKb.Value = Math.Max(_maxFileKb.Minimum, Math.Min(_maxFileKb.Maximum, settings.IndexMaxFileKb));
+            string stored;
+            _storedKey = settings.ProtectedKeys != null && settings.ProtectedKeys.TryGetValue(PluginSettings.EmbeddingKeyName, out stored) &&
+                         !string.IsNullOrEmpty(stored) ? stored : null;
+            _keyCleared = false;
+            ShowKeyStatus();
         }
 
         // ── 화면 구성 ────────────────────────────────────────────────────────
@@ -272,6 +451,34 @@ namespace AIMarkdownPlusPlus.Infrastructure.Settings
             AddRow(grid, null, NewHint(UiText.T(
                 "작업 폴더는 자주 바뀌므로 여기에 두지 않습니다. 플러그인 메뉴나 검색 패널에서 지정합니다.",
                 "The work folder changes often, so it is not set here. Set it from the plugin menu or the search panel.")));
+
+            AddRow(grid, null, _semantic);
+            AddRow(grid, null, NewHint(UiText.T(
+                "단어가 달라도 뜻이 가까운 문서를 찾습니다. 작업 폴더의 문서를 임베딩 서버(Ollama 등)로 보내 색인합니다.",
+                "Finds documents with a similar meaning even when the words differ. Documents in the work folder are sent to an embedding server (such as Ollama) to build an index.")));
+
+            var key = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0) };
+            _embeddingKey.Margin = new Padding(0, 1, 6, 0);
+            _clearKey.Margin = new Padding(0);
+            key.Controls.Add(_embeddingKey);
+            key.Controls.Add(_clearKey);
+
+            var check = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0), FlowDirection = FlowDirection.TopDown };
+            _checkStatus.Margin = new Padding(0, 6, 0, 0);
+            check.Controls.Add(_check);
+            check.Controls.Add(_checkStatus);
+
+            AddRow(grid, UiText.T("엔드포인트", "Endpoint"), _embeddingUrl, _semanticRows);
+            AddRow(grid, null, NewHint(UiText.T("OpenAI 호환 주소. Ollama는 " + PluginSettings.DefaultEmbeddingBaseUrl,
+                                                "An OpenAI-compatible address. For Ollama: " + PluginSettings.DefaultEmbeddingBaseUrl)), _semanticRows);
+            AddRow(grid, UiText.T("API 키", "API key"), key, _semanticRows);
+            AddRow(grid, null, _keyStatus, _semanticRows);
+            AddRow(grid, UiText.T("임베딩 모델", "Embedding model"), _embeddingModel, _semanticRows);
+            AddRow(grid, null, check, _semanticRows);
+            AddRow(grid, UiText.T("파일 크기 상한 (KB)", "Max file size (KB)"), _maxFileKb, _semanticRows);
+            AddRow(grid, null, NewHint(UiText.T(
+                "모델을 바꾸면 색인을 처음부터 다시 만들어야 합니다. 색인은 설정 폴더의 index 아래에 저장됩니다.",
+                "Changing the model means building the index again from scratch. The index is stored under index in the settings folder.")), _semanticRows);
             return NewPage(UiText.T("검색", "Search"), grid);
         }
 

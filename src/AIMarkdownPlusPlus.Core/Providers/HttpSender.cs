@@ -43,7 +43,8 @@ namespace AIMarkdownPlusPlus.Core.Providers
         }
 
         /// <summary>실제 네트워크를 쓰는 창구.</summary>
-        public static HttpSender CreateDefault()
+        /// <param name="firstResponseTimeout">첫 응답을 기다릴 시간. 기본값은 60초다.</param>
+        public static HttpSender CreateDefault(TimeSpan? firstResponseTimeout = null)
         {
             var handler = new HttpClientHandler();
             try
@@ -54,7 +55,7 @@ namespace AIMarkdownPlusPlus.Core.Providers
             catch (PlatformNotSupportedException)
             {
             }
-            return new HttpSender(handler);
+            return new HttpSender(handler, firstResponseTimeout: firstResponseTimeout);
         }
 
         /// <summary>

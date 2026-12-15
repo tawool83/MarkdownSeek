@@ -72,6 +72,50 @@ namespace AIMarkdownPlusPlus.Infrastructure.NppAdapters
             return result == DialogResult.Yes;
         }
 
+        public int Choose(string message, string[] buttons)
+        {
+            if (buttons == null || buttons.Length == 0) return -1;
+
+            using (var form = new Form
+            {
+                Text = PluginInfo.Name,
+                FormBorderStyle = FormBorderStyle.FixedDialog,
+                StartPosition = FormStartPosition.CenterParent,
+                MaximizeBox = false,
+                MinimizeBox = false,
+                ShowInTaskbar = false,
+                AutoScaleMode = AutoScaleMode.Dpi,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Padding = new Padding(12),
+            })
+            {
+                int chosen = -1;
+                var text = new Label { Text = message ?? "", AutoSize = true, MaximumSize = new System.Drawing.Size(460, 0), Margin = new Padding(0, 0, 0, 12) };
+                var row = new FlowLayoutPanel { FlowDirection = FlowDirection.RightToLeft, AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0) };
+                for (int i = buttons.Length - 1; i >= 0; i--)
+                {
+                    int index = i;
+                    var button = new Button { Text = buttons[i], AutoSize = true, MinimumSize = new System.Drawing.Size(84, 26) };
+                    button.Click += (sender, e) =>
+                    {
+                        chosen = index;
+                        form.DialogResult = DialogResult.OK;
+                    };
+                    row.Controls.Add(button);
+                    if (i == buttons.Length - 1) form.CancelButton = button;
+                    if (i == 0) form.AcceptButton = button;
+                }
+                var layout = new TableLayoutPanel { ColumnCount = 1, AutoSize = true, Dock = DockStyle.Fill };
+                layout.Controls.Add(text, 0, 0);
+                layout.Controls.Add(row, 0, 1);
+                form.Controls.Add(layout);
+
+                form.ShowDialog(_owner);
+                return chosen;
+            }
+        }
+
         public void ShowInfo(string message)
         {
             MessageBox.Show(_owner, message, PluginInfo.Name, MessageBoxButtons.OK, MessageBoxIcon.Information);

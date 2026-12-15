@@ -67,6 +67,12 @@ namespace AIMarkdownPlusPlus.Search
         public event Action<WorkspacePath> Changed;
 
         /// <summary>
+        /// 폴더를 바꾸기 직전에 묻는다(색인 중이면 이전 폴더를 어떻게 할지). false면 바꾸지 않는다.
+        /// 사용자가 고를 때만 부른다. 설정 창에서 바꾼 것은 이미 저장됐으므로 묻지 않는다. Design Ref: workspace-search §8.3
+        /// </summary>
+        public Func<WorkspacePath, bool> BeforeChange { get; set; }
+
+        /// <summary>
         /// 폴더가 지금 있는지 확인하고 파일을 다시 센 뒤 검색 패널에 알린다.
         /// 검색 패널이 준비됐을 때와 다시 보일 때 부른다. 폴더 창은 건드리지 않는다
         /// (시작할 때의 폴더 창은 Notepad++가 스스로 되돌린다).
@@ -236,6 +242,14 @@ namespace AIMarkdownPlusPlus.Search
                     UiText.T("이 폴더는 파일이 20,000개가 넘거나 세는 데 시간이 오래 걸립니다.\r\n", "This folder has more than 20,000 files or takes too long to count.\r\n") +
                     UiText.T("그래도 작업 폴더로 쓸까요?\r\n\r\n", "Use it as the work folder anyway?\r\n\r\n") + workspace.Root))
             {
+                Refresh();
+                return;
+            }
+
+            Func<WorkspacePath, bool> beforeChange = BeforeChange;
+            if (beforeChange != null && !beforeChange(workspace))
+            {
+                Logger.Info("Work folder change cancelled");
                 Refresh();
                 return;
             }

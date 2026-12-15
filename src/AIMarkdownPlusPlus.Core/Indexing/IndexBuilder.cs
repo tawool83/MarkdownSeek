@@ -34,7 +34,7 @@ namespace AIMarkdownPlusPlus.Core.Indexing
     /// </summary>
     public sealed class IndexBuilder
     {
-        public const int BatchSize = 8;
+        public const int DefaultBatchSize = 8;
 
         private readonly Func<IReadOnlyList<string>, CancellationToken, Task<float[][]>> _embed;
 
@@ -42,6 +42,11 @@ namespace AIMarkdownPlusPlus.Core.Indexing
         {
             _embed = embed ?? throw new ArgumentNullException(nameof(embed));
         }
+
+        /// <summary>
+        /// 한 번에 보낼 조각 수. CPU에서는 묶어도 크게 빨라지지 않으므로 작게 두면 검색어가 덜 기다린다.
+        /// </summary>
+        public int BatchSize { get; set; } = DefaultBatchSize;
 
         /// <summary>조각 하나를 임베딩할 때마다(완료 수, 전체 수).</summary>
         public Action<int, int> ChunkProgress { get; set; }
@@ -115,7 +120,10 @@ namespace AIMarkdownPlusPlus.Core.Indexing
                 var items = new List<KeyValuePair<string, float[]>>();
                 for (int i = 0; i < batch.Count; i++) items.Add(new KeyValuePair<string, float[]>(batch[i].Key, embedded[i]));
                 vectors.Append(items);
-                if (manifest.Dims == 0) manifest.Dims = vectors.Dimensions;
+                lock (manifest)
+                {
+                    if (manifest.Dims == 0) manifest.Dims = vectors.Dimensions;
+                }
 
                 done += batch.Count;
                 result.Embedded += batch.Count;
@@ -123,8 +131,7 @@ namespace AIMarkdownPlusPlus.Core.Indexing
                 if (progress != null) progress(done, missing.Count);
             }
 
-            manifest.Failed.Remove(file.RelativePath);
-            manifest.Files[file.RelativePath] = new IndexedFile
+            var indexed = new IndexedFile
             {
                 Size = file.Size,
                 Modified = file.LastWriteUtc.Ticks,
@@ -137,13 +144,22 @@ namespace AIMarkdownPlusPlus.Core.Indexing
                     Heading = chunk.Heading,
                 }).ToList(),
             };
+            // 검색이 같은 목록을 읽는다. 고치는 동안은 잠근다.
+            lock (manifest)
+            {
+                manifest.Failed.Remove(file.RelativePath);
+                manifest.Files[file.RelativePath] = indexed;
+            }
             return result;
         }
 
         private static FileIndexResult Fail(IndexManifest manifest, WorkspaceFile file, FileIndexResult result, string reason)
         {
-            manifest.Files.Remove(file.RelativePath);
-            manifest.Failed[file.RelativePath] = new FailedFile { Reason = reason, Size = file.Size, Modified = file.LastWriteUtc.Ticks };
+            lock (manifest)
+            {
+                manifest.Files.Remove(file.RelativePath);
+                manifest.Failed[file.RelativePath] = new FailedFile { Reason = reason, Size = file.Size, Modified = file.LastWriteUtc.Ticks };
+            }
             result.Failure = reason;
             return result;
         }

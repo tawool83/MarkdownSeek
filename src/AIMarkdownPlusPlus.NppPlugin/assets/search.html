@@ -18,6 +18,10 @@
     <button type="button" id="notice-close" class="link-button" aria-label="닫기" data-i18n data-i18n-label>닫기</button>
   </div>
 
+  <!-- 색인 상태 줄과 상세 화면. index-status.js가 채운다 (Design Ref: workspace-search §9) -->
+  <div id="index-bar" class="index-bar" hidden></div>
+  <section id="index-detail" class="index-detail" hidden></section>
+
   <!-- 검색어. 작업 폴더가 있을 때만 보인다 -->
   <div id="query-row" class="query-row" hidden>
     <input type="search" id="query" class="query" autocomplete="off" spellcheck="false"

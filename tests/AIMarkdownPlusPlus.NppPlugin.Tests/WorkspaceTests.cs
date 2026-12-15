@@ -28,8 +28,14 @@ namespace AIMarkdownPlusPlus.NppPlugin.Tests
             Directory.CreateDirectory(Temp);
         }
 
+        /// <summary>임시 폴더를 지우기 전에 닫을 것(열린 파일)이 있으면 여기서 닫는다.</summary>
+        protected virtual void BeforeDelete()
+        {
+        }
+
         public void Dispose()
         {
+            BeforeDelete();
             try
             {
                 // 정션은 대상을 지우지 않고 링크만 지워야 한다. Directory.Delete(recursive)는 정션을 따라가지 않는다.
@@ -439,6 +445,16 @@ namespace AIMarkdownPlusPlus.NppPlugin.Tests
             {
                 Confirms.Add(message);
                 return ConfirmAnswer;
+            }
+
+            /// <summary>Choose가 돌려줄 순번. 물은 글은 Choices에 남는다.</summary>
+            public int ChooseAnswer = -1;
+            public readonly List<string> Choices = new List<string>();
+
+            public int Choose(string message, string[] buttons)
+            {
+                Choices.Add(message);
+                return ChooseAnswer;
             }
 
             public void ShowInfo(string message) { Infos.Add(message); }

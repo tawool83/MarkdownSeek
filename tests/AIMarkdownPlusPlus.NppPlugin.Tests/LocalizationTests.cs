@@ -179,7 +179,7 @@ namespace AIMarkdownPlusPlus.Tests
             Assert.True(keys.Count > 15, "사전이 비었습니다: i18n.js를 읽지 못했을 수 있습니다.");
 
             var missing = new List<string>();
-            foreach (string name in new[] { "search.js", "search-app.js", "viewer.js" })
+            foreach (string name in new[] { "search.js", "search-app.js", "index-status.js", "viewer.js" })
             {
                 string source = File.ReadAllText(Path.Combine(assets, "js", name));
                 foreach (string line in CodeLines(source))

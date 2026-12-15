@@ -3,8 +3,12 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using AIMarkdownPlusPlus.Core;
+using AIMarkdownPlusPlus.Core.Indexing;
+using AIMarkdownPlusPlus.Core.Providers;
 using AIMarkdownPlusPlus.Infrastructure.Abstractions;
 using AIMarkdownPlusPlus.Infrastructure.Docking;
 using AIMarkdownPlusPlus.Infrastructure.Hosting;
@@ -200,7 +204,9 @@ namespace AIMarkdownPlusPlus
 
             var viewer = new ViewerModule();
             _slots[0].Module = viewer;
-            _slots[1].Module = new SearchModule();
+            // 색인은 {설정 폴더}\index 아래에 둔다. 임베딩 서버는 CPU에서 느릴 수 있어 첫 응답을 5분까지 기다린다.
+            string indexRoot = Path.Combine(_configDirectory, "index");
+            _slots[1].Module = new SearchModule(() => new IndexService(indexRoot, CreateEmbedder));
 
             foreach (ModuleSlot slot in _slots)
             {
@@ -227,6 +233,21 @@ namespace AIMarkdownPlusPlus
             }
 
             _settings.Changed += OnSettingsChanged;
+        }
+
+        private HttpSender _embeddingSender;
+
+        /// <summary>색인 설정 → 임베딩 함수. HTTP 연결은 하나를 같이 쓴다.</summary>
+        private Func<IReadOnlyList<string>, CancellationToken, Task<float[][]>> CreateEmbedder(IndexOptions options)
+        {
+            if (_embeddingSender == null) _embeddingSender = CreateEmbeddingSender();
+            var client = new EmbeddingClient(_embeddingSender, options.BaseUrl, options.Model, options.Key);
+            return (texts, cancellation) => client.EmbedAsync(texts, cancellation);
+        }
+
+        private static HttpSender CreateEmbeddingSender()
+        {
+            return HttpSender.CreateDefault(TimeSpan.FromMinutes(5));
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -641,7 +662,7 @@ namespace AIMarkdownPlusPlus
 
         private void ShowSettings()
         {
-            using (var dialog = new SettingsDialog(_settings.Current))
+            using (var dialog = new SettingsDialog(_settings.Current, new EmbeddingProbe()))
             {
                 if (dialog.ShowDialog(new NppWindow()) != DialogResult.OK) return;
                 _settings.Update(dialog.ApplyTo);
