@@ -17,6 +17,7 @@ namespace MarkdownSeek.Search
     public sealed class SearchModule : IFeatureModule
     {
         private ModuleContext _context;
+        private string _lastFileSettings;
         private WorkspaceController _workspace;
         private SearchController _search;
         private IndexController _index;
@@ -74,6 +75,16 @@ namespace MarkdownSeek.Search
             }
 
             // 웹에서 오는 메시지는 경로를 싣지 않는다. 폴더는 호스트의 선택 창으로만 정한다. Design Ref: workspace-chat §7
+            // 검색창 옆의 뜻 범위. 미리 정한 값만 받는다. 설정에 저장하면 OnSettingsChanged가 색인에 반영한다.
+            // 웹은 이어서 같은 검색어를 다시 보낸다. 메시지 순서대로 처리되므로 새 범위로 찾는다.
+            context.Web.On("search.setRange", payload =>
+            {
+                string range = ((string)payload["range"] ?? "").Trim().ToLowerInvariant();
+                if (range != "narrow" && range != "normal" && range != "wide") return;
+                if (context.Settings.Current.SemanticRange == range) return;
+                context.Settings.Update(settings => settings.SemanticRange = range);
+                Logger.Info("Meaning range set from the search panel: " + range);
+            });
             context.Web.On("search.rendered", OnRendered);
             // 폴더 선택 창은 모달이다. WebView2의 메시지 처리기 안에서 띄우지 않고 처리기가 끝난 뒤에 띄운다.
             context.Web.On("search.pickWorkspace", payload => context.Ui.Post(() => _workspace.Pick()));
@@ -131,13 +142,30 @@ namespace MarkdownSeek.Search
             // 새로 로드된 페이지는 이전 상태를 모른다.
             _workspace.Refresh();
             if (_index != null) _index.PostState();
+            PostRange(_context.Settings.Current);
+        }
+
+        /// <summary>검색창 옆 범위 선택의 상태. 뜻 검색을 켰을 때만 보인다.</summary>
+        private void PostRange(PluginSettings settings)
+        {
+            if (!_context.Web.IsReady) return;
+            _context.Web.Post("search.range", new
+            {
+                available = _index != null && settings.SemanticEnabled,
+                value = settings.SemanticRange,
+                gap = settings.SemanticGap,
+                max = settings.SemanticMaxResults,
+            });
         }
 
         public void OnSettingsChanged(PluginSettings settings)
         {
-            _search.InvalidateFiles();
+            // 범위만 바뀐 것이면 파일 목록은 그대로 둔다(검색창에서 범위를 바꿀 때 다시 세지 않게).
+            if (_lastFileSettings != FileSettingsKey(settings)) _search.InvalidateFiles();
+            _lastFileSettings = FileSettingsKey(settings);
             _workspace.OnSettingsChanged(settings);
             if (_index != null) _index.ApplySettings(settings);
+            PostRange(settings);
         }
 
         public void Shutdown()
@@ -159,6 +187,11 @@ namespace MarkdownSeek.Search
 
             Action<JObject> handler = Rendered;
             if (handler != null) handler(payload);
+        }
+
+        private static string FileSettingsKey(PluginSettings settings)
+        {
+            return (settings.SearchFileExtensions ?? "") + "|" + settings.WorkFolder;
         }
     }
 }

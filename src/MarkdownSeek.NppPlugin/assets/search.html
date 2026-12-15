@@ -26,6 +26,13 @@
   <div id="query-row" class="query-row" hidden>
     <input type="search" id="query" class="query" autocomplete="off" spellcheck="false"
            placeholder="작업 폴더에서 찾기" aria-label="검색어" data-i18n-placeholder data-i18n-label>
+    <!-- 뜻 결과 범위. 뜻 검색을 켰을 때만 보인다. 바꾸면 같은 검색어로 바로 다시 찾는다 -->
+    <select id="range" class="range" title="뜻 결과 범위" aria-label="뜻 결과 범위" data-i18n-title data-i18n-label hidden>
+      <option value="narrow" data-i18n>좁게</option>
+      <option value="normal" data-i18n>보통</option>
+      <option value="wide" data-i18n>넓게</option>
+      <option value="custom" hidden></option>
+    </select>
   </div>
 
   <!-- 관련 문서 목록 -->

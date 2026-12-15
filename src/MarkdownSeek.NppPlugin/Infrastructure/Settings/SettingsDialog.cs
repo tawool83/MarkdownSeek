@@ -84,6 +84,31 @@ namespace MarkdownSeek.Infrastructure.Settings
         private readonly TextBox _embeddingKey = new TextBox { Width = 200, UseSystemPasswordChar = true };
         private readonly Button _clearKey = new Button { Text = UiText.T("지우기", "Clear"), AutoSize = true };
         private readonly Label _keyStatus = new Label { AutoSize = true, ForeColor = SystemColors.GrayText };
+        private static readonly string[] RangeCodes = { "narrow", "normal", "wide", "custom" };
+        private static readonly string[] RangeNames =
+        {
+            UiText.T("좁게 (아주 가까운 문서만, 5개까지)", "Narrow (only very close documents, up to 5)"),
+            UiText.T("보통 (10개까지)", "Normal (up to 10)"),
+            UiText.T("넓게 (조금 먼 문서까지, 30개까지)", "Wide (somewhat distant documents too, up to 30)"),
+            UiText.T("직접 지정", "Custom"),
+        };
+        private readonly ComboBox _semanticRange = NewDropDown();
+
+        private readonly NumericUpDown _semanticGap = new NumericUpDown
+        {
+            Minimum = 0.01m,
+            Maximum = 0.50m,
+            DecimalPlaces = 2,
+            Increment = 0.01m,
+            Value = 0.08m,
+            Width = 60,
+        };
+
+        private readonly NumericUpDown _semanticMax = new NumericUpDown { Minimum = 1, Maximum = 100, Value = 10, Width = 60 };
+
+        // 미리 정한 범위를 고르면 숫자를 채우고, 숫자를 고치면 "직접 지정"이 된다. 채우는 동안에는 되돌리지 않는다.
+        private bool _fillingRange;
+
         private readonly NumericUpDown _maxFileKb = new NumericUpDown
         {
             Minimum = PluginSettings.MinIndexMaxFileKb,
@@ -132,6 +157,7 @@ namespace MarkdownSeek.Infrastructure.Settings
 
             _theme.Items.AddRange(ThemeNames);
             _language.Items.AddRange(LanguageNames);
+            _semanticRange.Items.AddRange(RangeNames);
             _orientation.Items.AddRange(OrientationNames);
             foreach (object size in Enum.GetValues(typeof(PdfPageSize))) _pageSize.Items.Add(size.ToString());
             for (int i = 0; i < _margins.Length; i++)
@@ -185,6 +211,9 @@ namespace MarkdownSeek.Infrastructure.Settings
             };
             _check.Click += async (sender, e) => await CheckConnectionAsync();
             _embeddingModel.TextChanged += (sender, e) => ShowPullCommand();
+            _semanticRange.SelectedIndexChanged += (sender, e) => FillRangeNumbers();
+            _semanticGap.ValueChanged += (sender, e) => RangeNumbersEdited();
+            _semanticMax.ValueChanged += (sender, e) => RangeNumbersEdited();
             _copyPull.Click += (sender, e) => CopyPullCommand();
             _openSample.Click += (sender, e) => RequestSample();
             ShowPullCommand();
@@ -225,6 +254,9 @@ namespace MarkdownSeek.Infrastructure.Settings
                 ? PluginSettings.DefaultEmbeddingModel
                 : _embeddingModel.Text.Trim();
             settings.IndexMaxFileKb = (int)_maxFileKb.Value;
+            settings.SemanticRange = RangeCodes[Math.Max(_semanticRange.SelectedIndex, 0)];
+            settings.SemanticGap = (double)_semanticGap.Value;
+            settings.SemanticMaxResults = (int)_semanticMax.Value;
 
             if (settings.ProtectedKeys == null) settings.ProtectedKeys = new Dictionary<string, string>();
             string key = _embeddingKey.Text.Trim();
@@ -334,6 +366,30 @@ namespace MarkdownSeek.Infrastructure.Settings
             _check.Enabled = true;
         }
 
+        private const int CustomRange = 3;
+
+        private void FillRangeNumbers()
+        {
+            if (_semanticRange.SelectedIndex < 0 || _semanticRange.SelectedIndex == CustomRange) return;
+            MarkdownSeek.Core.Indexing.SemanticRange preset = MarkdownSeek.Core.Indexing.SemanticRange.FromName(RangeCodes[_semanticRange.SelectedIndex]);
+            _fillingRange = true;
+            try
+            {
+                _semanticGap.Value = (decimal)Math.Round(preset.Gap, 2);
+                _semanticMax.Value = preset.MaxDocuments;
+            }
+            finally
+            {
+                _fillingRange = false;
+            }
+        }
+
+        private void RangeNumbersEdited()
+        {
+            if (_fillingRange || _semanticRange.SelectedIndex == CustomRange) return;
+            _semanticRange.SelectedIndex = CustomRange;
+        }
+
         private void ShowSemanticRows()
         {
             foreach (Control control in _semanticRows) control.Visible = _semantic.Checked;
@@ -391,6 +447,26 @@ namespace MarkdownSeek.Infrastructure.Settings
         {
             OpenSampleRequested = true;
             DialogResult = DialogResult.OK;
+        }
+
+        /// <summary>테스트용: 점수 차이와 최대 문서 수 칸.</summary>
+        internal decimal SemanticGapValue
+        {
+            get { return _semanticGap.Value; }
+            set { _semanticGap.Value = value; }
+        }
+
+        internal decimal SemanticMaxValue
+        {
+            get { return _semanticMax.Value; }
+            set { _semanticMax.Value = value; }
+        }
+
+        /// <summary>테스트용: 뜻 결과 범위("narrow", "normal", "wide", "custom").</summary>
+        internal string SemanticRangeValue
+        {
+            get { return RangeCodes[Math.Max(_semanticRange.SelectedIndex, 0)]; }
+            set { _semanticRange.SelectedIndex = Math.Max(Array.IndexOf(RangeCodes, value), 0); }
         }
 
         /// <summary>테스트용: 모델 받기 명령.</summary>
@@ -456,6 +532,19 @@ namespace MarkdownSeek.Infrastructure.Settings
             _embeddingUrl.Text = settings.EmbeddingBaseUrl ?? PluginSettings.DefaultEmbeddingBaseUrl;
             _embeddingModel.Text = settings.EmbeddingModel ?? PluginSettings.DefaultEmbeddingModel;
             _maxFileKb.Value = Math.Max(_maxFileKb.Minimum, Math.Min(_maxFileKb.Maximum, settings.IndexMaxFileKb));
+            int range = Array.IndexOf(RangeCodes, (settings.SemanticRange ?? "").Trim().ToLowerInvariant());
+            _fillingRange = true;
+            try
+            {
+                _semanticRange.SelectedIndex = range < 0 ? 1 : range;
+                _semanticGap.Value = Math.Max(_semanticGap.Minimum, Math.Min(_semanticGap.Maximum, (decimal)Math.Round(settings.SemanticGap, 2)));
+                _semanticMax.Value = Math.Max(_semanticMax.Minimum, Math.Min(_semanticMax.Maximum, settings.SemanticMaxResults));
+            }
+            finally
+            {
+                _fillingRange = false;
+            }
+            FillRangeNumbers();
             string stored;
             _storedKey = settings.ProtectedKeys != null && settings.ProtectedKeys.TryGetValue(PluginSettings.EmbeddingKeyName, out stored) &&
                          !string.IsNullOrEmpty(stored) ? stored : null;
@@ -553,6 +642,20 @@ namespace MarkdownSeek.Infrastructure.Settings
             AddRow(grid, null, _keyStatus, _semanticRows);
             AddRow(grid, UiText.T("임베딩 모델", "Embedding model"), _embeddingModel, _semanticRows);
             AddRow(grid, null, check, _semanticRows);
+            var numbers = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0) };
+            numbers.Controls.Add(new Label { Text = UiText.T("점수 차이", "Score gap"), AutoSize = true, Margin = new Padding(0, 6, 2, 0) });
+            numbers.Controls.Add(_semanticGap);
+            numbers.Controls.Add(new Label { Text = UiText.T("최대 문서 수", "Max documents"), AutoSize = true, Margin = new Padding(12, 6, 2, 0) });
+            numbers.Controls.Add(_semanticMax);
+
+            AddRow(grid, UiText.T("뜻 결과 범위", "Meaning results"), _semanticRange, _semanticRows);
+            AddRow(grid, null, numbers, _semanticRows);
+            AddRow(grid, null, NewHint(UiText.T(
+                "가장 가까운 문서와 점수 차이가 이 값 이내인 문서만 보입니다. 관계없는 문서가 많으면 줄이고, 찾는 문서가 안 나오면 늘립니다. " +
+                "숫자를 고치면 \"직접 지정\"이 됩니다. 색인은 다시 만들지 않습니다. 점수는 로그의 Meaning search 줄(top, lowest)에서 볼 수 있습니다.",
+                "Only documents whose score is within this gap of the best one are shown. Lower it when unrelated documents show up, " +
+                "raise it when the one you want is missing. Editing the numbers switches to Custom. The index is not rebuilt. " +
+                "Scores appear in the log's Meaning search lines (top, lowest).")), _semanticRows);
             AddRow(grid, UiText.T("파일 크기 상한 (KB)", "Max file size (KB)"), _maxFileKb, _semanticRows);
             AddRow(grid, null, NewHint(UiText.T(
                 "모델을 바꾸면 색인을 처음부터 다시 만들어야 합니다. 색인은 설정 폴더의 index 아래에 저장됩니다.",

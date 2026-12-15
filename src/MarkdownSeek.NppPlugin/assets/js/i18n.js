@@ -32,6 +32,13 @@ const EN = {
   '뜻': 'meaning',
   '단어 · 뜻': 'words · meaning',
   '뜻 검색 중...': 'Searching by meaning…',
+  '뜻 결과 범위': 'Meaning range',
+  '좁게': 'Narrow',
+  '보통': 'Normal',
+  '넓게': 'Wide',
+  '직접 ({0}, {1}개)': 'Custom ({0}, {1})',
+  '유사도 {0}': 'similarity {0}',
+  '질문과 뜻이 가까운 정도 (높을수록 가까움)': 'How close in meaning to the search (higher is closer)',
 
   // 색인 (index-status.js)
   '접기': 'Hide',

@@ -247,6 +247,59 @@ namespace MarkdownSeek.NppPlugin.Tests
         }
 
         [Fact]
+        public void Picking_a_preset_fills_the_numbers_and_editing_them_switches_to_custom()
+        {
+            var settings = new PluginSettings();
+            using (var dialog = new SettingsDialog(settings))
+            {
+                dialog.SemanticRangeValue = "narrow";
+                Assert.Equal(0.04m, dialog.SemanticGapValue);
+                Assert.Equal(5m, dialog.SemanticMaxValue);
+
+                dialog.SemanticGapValue = 0.06m;
+                Assert.Equal("custom", dialog.SemanticRangeValue);
+                dialog.SemanticMaxValue = 7m;
+                dialog.ApplyTo(settings);
+            }
+            Assert.Equal("custom", settings.SemanticRange);
+            Assert.Equal(0.06, settings.SemanticGap, 3);
+            Assert.Equal(7, settings.SemanticMaxResults);
+
+            using (var dialog = new SettingsDialog(settings))
+            {
+                Assert.Equal("custom", dialog.SemanticRangeValue);
+                Assert.Equal(0.06m, dialog.SemanticGapValue);
+                Assert.Equal(7m, dialog.SemanticMaxValue);
+            }
+        }
+
+        [Theory]
+        [InlineData("custom", 0.06, 7, 0.06f, 7)]
+        [InlineData("custom", 9.0, 500, 0.5f, 100)]
+        [InlineData("custom", 0.0, 0, 0.01f, 1)]
+        [InlineData("narrow", 0.3, 50, 0.04f, 5)]
+        public void Custom_range_numbers_are_clamped(string name, double gap, int max, float expectedGap, int expectedMax)
+        {
+            MarkdownSeek.Core.Indexing.SemanticRange range = MarkdownSeek.Core.Indexing.SemanticRange.FromSettings(name, gap, max);
+            Assert.Equal(expectedGap, range.Gap, 3);
+            Assert.Equal(expectedMax, range.MaxDocuments);
+        }
+
+        [Fact]
+        public void The_meaning_range_is_saved_and_defaults_to_normal()
+        {
+            var settings = new PluginSettings();
+            Assert.Equal("normal", settings.SemanticRange);
+            using (var dialog = new SettingsDialog(settings))
+            {
+                Assert.Equal("normal", dialog.SemanticRangeValue);
+                dialog.SemanticRangeValue = "narrow";
+                dialog.ApplyTo(settings);
+            }
+            Assert.Equal("narrow", settings.SemanticRange);
+        }
+
+        [Fact]
         public void A_link_that_cannot_open_says_so_in_the_dialog()
         {
             using (var dialog = new SettingsDialog(new PluginSettings(), null,

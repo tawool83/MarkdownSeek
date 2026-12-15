@@ -114,6 +114,15 @@ namespace MarkdownSeek.Infrastructure.Settings
         /// <summary>이보다 큰 파일은 색인하지 않는다(KB).</summary>
         public int IndexMaxFileKb { get; set; } = DefaultIndexMaxFileKb;
 
+        /// <summary>뜻 결과를 얼마나 넓게 보일지: "narrow", "normal", "wide", "custom". 색인과는 상관없다.</summary>
+        public string SemanticRange { get; set; } = "normal";
+
+        /// <summary>"custom"일 때: 1위 점수와의 차이가 이 값 이내인 문서만(0.01~0.5).</summary>
+        public double SemanticGap { get; set; } = 0.08;
+
+        /// <summary>"custom"일 때: 뜻 결과 최대 문서 수(1~100).</summary>
+        public int SemanticMaxResults { get; set; } = 10;
+
         /// <summary>ProtectedKeys에서 임베딩 서버 키의 이름.</summary>
         public const string EmbeddingKeyName = "embedding";
 
@@ -150,6 +159,10 @@ namespace MarkdownSeek.Infrastructure.Settings
 
             EmbeddingBaseUrl = string.IsNullOrWhiteSpace(EmbeddingBaseUrl) ? DefaultEmbeddingBaseUrl : EmbeddingBaseUrl.Trim();
             EmbeddingModel = (EmbeddingModel ?? "").Trim();
+            SemanticRange = (SemanticRange ?? "").Trim().ToLowerInvariant();
+            if (SemanticRange != "narrow" && SemanticRange != "wide" && SemanticRange != "custom") SemanticRange = "normal";
+            SemanticGap = double.IsNaN(SemanticGap) || SemanticGap <= 0 ? 0.08 : Math.Max(0.01, Math.Min(0.5, Math.Round(SemanticGap, 2)));
+            SemanticMaxResults = SemanticMaxResults <= 0 ? 10 : Math.Min(100, SemanticMaxResults);
             IndexMaxFileKb = IndexMaxFileKb <= 0
                 ? DefaultIndexMaxFileKb
                 : Math.Max(MinIndexMaxFileKb, Math.Min(MaxIndexMaxFileKb, IndexMaxFileKb));

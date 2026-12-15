@@ -400,7 +400,11 @@ namespace MarkdownSeek.NppPlugin.Tests
             public FakeWeb(List<string> events) { _events = events; }
 
             public bool IsReady { get; set; } = true;
-            public void On(string type, Action<JObject> handler) { }
+            public readonly Dictionary<string, Action<JObject>> Handlers = new Dictionary<string, Action<JObject>>();
+            public void On(string type, Action<JObject> handler) { Handlers[type] = handler; }
+
+            /// <summary>웹이 보낸 것처럼 처리기를 부른다.</summary>
+            public void Send(string type, object payload) { Handlers[type](JObject.FromObject(payload)); }
 
             public void Post(string type, object payload)
             {

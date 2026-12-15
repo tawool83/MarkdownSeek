@@ -325,7 +325,18 @@ namespace MarkdownSeek.Core.Indexing
         /// 뜻 검색. 색인이 없거나 모델이 다르면 null(단어 검색만 한다). 검색어 임베딩은 최근 50개를 기억한다.
         /// 서버 오류는 ProviderException으로 올린다.
         /// </summary>
-        public async Task<List<SemanticHit>> SearchAsync(string query, CancellationToken cancellation)
+        /// <summary>뜻 결과의 범위(설정). 색인과는 상관없어 바꿔도 다시 만들지 않는다.</summary>
+        public SemanticRange Range { get; set; } = SemanticRange.Normal;
+
+        public Task<List<SemanticHit>> SearchAsync(string query, CancellationToken cancellation)
+        {
+            return SearchAsync(query, null, cancellation);
+        }
+
+        /// <summary>
+        /// 뜻 검색. 범위 안의 결과(InRange)에 더해, alsoScore의 문서 중 범위 밖인 것의 유사도(InRange=false)도 돌려준다.
+        /// </summary>
+        public async Task<List<SemanticHit>> SearchAsync(string query, IEnumerable<string> alsoScore, CancellationToken cancellation)
         {
             Folder folder = _searchable;
             IndexOptions options = _searchOptions;
@@ -352,7 +363,13 @@ namespace MarkdownSeek.Core.Indexing
 
             lock (folder.Manifest)
             {
-                return SemanticSearch.Search(folder.Manifest, folder.Vectors, vector);
+                List<SemanticHit> hits = SemanticSearch.Search(folder.Manifest, folder.Vectors, vector, Range);
+                if (alsoScore != null)
+                {
+                    var inRange = new HashSet<string>(hits.Select(hit => hit.Path), StringComparer.OrdinalIgnoreCase);
+                    hits.AddRange(SemanticSearch.ScoreDocuments(folder.Manifest, folder.Vectors, vector, alsoScore.Where(path => !inRange.Contains(path))));
+                }
+                return hits;
             }
         }
 
