@@ -13,6 +13,7 @@ namespace AIMarkdownPlusPlus.Infrastructure.NppAdapters
         None,
         Preview,
         Search,
+        Sample,
     }
 
     /// <summary>
@@ -70,9 +71,19 @@ namespace AIMarkdownPlusPlus.Infrastructure.NppAdapters
                 {
                     graphics.Clear(Color.Transparent);
                     graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                    Draw(graphics, 16, glyph, glyph == ToolbarGlyph.Preview ? Color.FromArgb(37, 99, 168) : Color.FromArgb(46, 125, 50));
+                    Draw(graphics, 16, glyph, StandardColor(glyph));
                 }
                 return ToAlphaDib(bitmap);
+            }
+        }
+
+        private static Color StandardColor(ToolbarGlyph glyph)
+        {
+            switch (glyph)
+            {
+                case ToolbarGlyph.Preview: return Color.FromArgb(37, 99, 168);
+                case ToolbarGlyph.Search: return Color.FromArgb(46, 125, 50);
+                default: return Color.FromArgb(196, 98, 16);
             }
         }
 
@@ -159,6 +170,19 @@ namespace AIMarkdownPlusPlus.Infrastructure.NppAdapters
                     {
                         new PointF(9f * u, 8.5f * u), new PointF(11f * u, 10.5f * u), new PointF(13f * u, 8.5f * u),
                     });
+                }
+                else if (glyph == ToolbarGlyph.Sample)
+                {
+                    // 접힌 귀퉁이가 있는 문서와 그 안의 "#"(제목 줄)과 글줄
+                    graphics.DrawLines(pen, new[]
+                    {
+                        new PointF(10f * u, 0.5f * u), new PointF(2.5f * u, 0.5f * u), new PointF(2.5f * u, 15.5f * u),
+                        new PointF(13.5f * u, 15.5f * u), new PointF(13.5f * u, 4f * u), new PointF(10f * u, 0.5f * u),
+                        new PointF(10f * u, 4f * u), new PointF(13.5f * u, 4f * u),
+                    });
+                    graphics.DrawLine(pen, 5f * u, 6f * u, 8f * u, 6f * u);
+                    graphics.DrawLine(pen, 5f * u, 9f * u, 11f * u, 9f * u);
+                    graphics.DrawLine(pen, 5f * u, 12f * u, 11f * u, 12f * u);
                 }
                 else
                 {

@@ -57,6 +57,15 @@ namespace AIMarkdownPlusPlus.NppPlugin.Tests
         }
 
         [Fact]
+        public void The_sample_button_has_its_own_picture()
+        {
+            IntPtr bitmap = NppToolbar.DrawBitmap(ToolbarGlyph.Sample);
+            Assert.NotEqual(IntPtr.Zero, bitmap);
+            DeleteObject(bitmap);
+            Assert.NotEqual(IntPtr.Zero, NppToolbar.DrawIcon(ToolbarGlyph.Sample, Color.White));
+        }
+
+        [Fact]
         public void The_settings_dialog_keeps_the_toolbar_choice()
         {
             var settings = new PluginSettings();

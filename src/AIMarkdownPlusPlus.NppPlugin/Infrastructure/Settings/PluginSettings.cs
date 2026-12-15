@@ -43,7 +43,7 @@ namespace AIMarkdownPlusPlus.Infrastructure.Settings
         public string UiLanguage { get; set; } = "auto";
         public bool SyncScroll { get; set; } = true;
 
-        /// <summary>Notepad++ 도구 모음에 미리보기·검색 단추를 둔다. Notepad++를 다시 켜면 적용된다.</summary>
+        /// <summary>Notepad++ 도구 모음에 미리보기·검색·문법 예시 단추를 둔다. Notepad++를 다시 켜면 적용된다.</summary>
         public bool ToolbarIcons { get; set; } = true;
 
         /// <summary>렌더링할 확장자. 쉼표로 구분한다. 비어 있으면 모든 파일.</summary>

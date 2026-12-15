@@ -40,6 +40,10 @@ namespace AIMarkdownPlusPlus
 
         private const string SettingsCommand = "settings";
         private const string AboutCommand = "about";
+        private const string SampleCommand = "markdownSample";
+
+        /// <summary>모듈에 속하지 않은 메뉴 명령(설정, 정보, 예시)의 순번.</summary>
+        private readonly Dictionary<string, int> _rootCommands = new Dictionary<string, int>();
 
         public static readonly PluginRoot Instance = new PluginRoot();
 
@@ -284,6 +288,7 @@ namespace AIMarkdownPlusPlus
                 _slots.Select(slot => slot.Manifest),
                 new[]
                 {
+                    new MenuCommandSpec(SampleCommand, UiText.T("Markdown 문법 예시", "Markdown Syntax Examples"), 890),
                     new MenuCommandSpec(SettingsCommand, UiText.T("설정...", "Settings..."), 900),
                     new MenuCommandSpec(AboutCommand, UiText.T("정보", "About"), 910),
                 });
@@ -299,7 +304,7 @@ namespace AIMarkdownPlusPlus
                 string key = entry.Command.Key;
                 if (entry.Module == null)
                 {
-                    NppSession.AddCommand(entry.Command.Text, () => RunRootCommand(key));
+                    _rootCommands[key] = NppSession.AddCommand(entry.Command.Text, () => RunRootCommand(key));
                     continue;
                 }
 
@@ -482,6 +487,12 @@ namespace AIMarkdownPlusPlus
                 SafeCall.Run("Toolbar." + slot.Manifest.Name,
                     () => NppToolbar.Add(index, NppToolbar.GlyphFor(current.Manifest.Name)));
             }
+
+            int sample;
+            if (_rootCommands.TryGetValue(SampleCommand, out sample))
+            {
+                SafeCall.Run("Toolbar.sample", () => NppToolbar.Add(sample, ToolbarGlyph.Sample));
+            }
             Logger.Info("Toolbar icons added");
         }
 
@@ -577,6 +588,7 @@ namespace AIMarkdownPlusPlus
                     return;
                 }
                 if (key == SettingsCommand) ShowSettings();
+                else if (key == SampleCommand) OpenMarkdownSample();
             });
         }
 
@@ -689,7 +701,27 @@ namespace AIMarkdownPlusPlus
             {
                 if (dialog.ShowDialog(new NppWindow()) != DialogResult.OK) return;
                 _settings.Update(dialog.ApplyTo);
+                if (dialog.OpenSampleRequested) OpenMarkdownSample();
             }
+        }
+
+        /// <summary>문법 예시 문서를 편집기에 열고, 미리보기 패널이 닫혀 있으면 연다.</summary>
+        private void OpenMarkdownSample()
+        {
+            string path = MarkdownSample.Prepare(PluginInfo.PluginDirectory, _configDirectory, UiText.English);
+            if (path == null || !_host.OpenFile(path, 0))
+            {
+                Logger.Warn("Markdown sample could not be opened");
+                MessageBox.Show(new NppWindow(),
+                    UiText.T("예시 문서를 열지 못했습니다. 플러그인 폴더의 assets\\samples를 확인해 주세요.",
+                             "Could not open the examples. Check assets\\samples in the plugin folder."),
+                    PluginInfo.Name, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            ModuleSlot viewer = _slots.First(slot => slot.Manifest.Name == "viewer");
+            if (viewer.Panel == null || !viewer.Panel.IsVisible) TogglePanel(viewer);
+            Logger.Info("Markdown sample opened");
         }
 
         private void ShowAbout()

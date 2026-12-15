@@ -54,7 +54,7 @@ namespace AIMarkdownPlusPlus.Infrastructure.Settings
         private readonly ComboBox _theme = NewDropDown();
         private readonly ComboBox _language = NewDropDown();
         private readonly CheckBox _syncScroll = NewCheckBox(UiText.T("스크롤 동기화", "Synchronize scrolling"));
-        private readonly CheckBox _toolbarIcons = NewCheckBox(UiText.T("도구 모음에 미리보기·검색 단추 넣기", "Add Preview and Search buttons to the toolbar"));
+        private readonly CheckBox _toolbarIcons = NewCheckBox(UiText.T("도구 모음에 단추 넣기 (미리보기, 검색, 문법 예시)", "Add toolbar buttons (Preview, Search, Syntax examples)"));
         private readonly TextBox _extensions = new TextBox { Width = 260 };
         private readonly CheckBox _includeNewFiles = NewCheckBox(UiText.T("저장 전 새 문서도 미리보기", "Preview new documents before they are saved"));
         private readonly CheckBox _remoteImages = NewCheckBox(UiText.T("원격 이미지 표시", "Show remote images"));
@@ -103,6 +103,10 @@ namespace AIMarkdownPlusPlus.Infrastructure.Settings
 
         private readonly TextBox _pullCommand = new TextBox { ReadOnly = true, Width = 200, Font = new Font("Consolas", 9F) };
         private readonly Button _copyPull = new Button { Text = UiText.T("복사", "Copy"), AutoSize = true };
+        private readonly Button _openSample = new Button { Text = UiText.T("Markdown 문법 예시 열기", "Open Markdown syntax examples"), AutoSize = true };
+
+        /// <summary>[Markdown 문법 예시 열기]로 닫혔다. 설정을 저장한 뒤 예시를 연다.</summary>
+        public bool OpenSampleRequested { get; private set; }
         private CancellationTokenSource _checkCancellation;
         private string _storedKey;
         private bool _keyCleared;
@@ -182,6 +186,7 @@ namespace AIMarkdownPlusPlus.Infrastructure.Settings
             _check.Click += async (sender, e) => await CheckConnectionAsync();
             _embeddingModel.TextChanged += (sender, e) => ShowPullCommand();
             _copyPull.Click += (sender, e) => CopyPullCommand();
+            _openSample.Click += (sender, e) => RequestSample();
             ShowPullCommand();
             _check.Visible = _probe != null;
             FormClosed += (sender, e) => CancelCheck();
@@ -381,6 +386,13 @@ namespace AIMarkdownPlusPlus.Infrastructure.Settings
             }
         }
 
+        /// <summary>설정은 확인처럼 저장하고 창을 닫는다. 예시는 창이 닫힌 뒤에 열어야 편집기에서 바로 보인다.</summary>
+        internal void RequestSample()
+        {
+            OpenSampleRequested = true;
+            DialogResult = DialogResult.OK;
+        }
+
         /// <summary>테스트용: 모델 받기 명령.</summary>
         internal string PullCommandText => _pullCommand.Text;
 
@@ -476,6 +488,10 @@ namespace AIMarkdownPlusPlus.Infrastructure.Settings
                 "켜면 문서의 http, https 이미지를 인터넷에서 받아 옵니다. 꺼 두면 외부로 나가는 요청이 없습니다.",
                 "When on, http and https images in the document are fetched from the internet. When off, nothing leaves this PC.")));
             AddRow(grid, UiText.T("사용자 CSS", "Custom CSS"), _customCss);
+            AddRow(grid, UiText.T("문법 예시", "Syntax examples"), _openSample);
+            AddRow(grid, null, NewHint(UiText.T(
+                "설정을 저장하고 창을 닫은 뒤, 예시 문서를 편집기와 미리보기에 엽니다. 메뉴와 도구 모음에서도 열 수 있습니다.",
+                "Saves the settings, closes this window, and opens the examples in the editor and the preview. The menu and the toolbar open them too.")));
             return NewPage(UiText.T("일반", "General"), grid);
         }
 

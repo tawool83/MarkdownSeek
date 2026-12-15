@@ -23,7 +23,10 @@ and by their meaning. Meaning search uses a local embedding model (Ollama and th
 - Light and dark themes. It can follow Notepad++'s dark mode. You can add your own CSS.
 - Exports to an HTML file, a PDF file, or the clipboard with formatting.
 - An extension filter chooses which files are previewed.
-- Preview (`M↓`) and Search (magnifier) buttons are added to the Notepad++ toolbar. Turn them off on the General tab
+- **Markdown syntax examples**: open them from the menu, the toolbar or the General tab of the settings dialog. A
+  document showing headings, lists, tables, code, footnotes and more opens in the editor, with the preview. It is a
+  copy in `samples\` in the config folder, so try editing it (delete it and a fresh copy is made next time).
+- Preview (`M↓`), Search (magnifier) and Syntax examples (document) buttons are added to the Notepad++ toolbar. Turn them off on the General tab
   of the settings dialog (takes effect after you restart Notepad++).
 - With the default settings nothing goes out to the network. `http(s)` images in a document are fetched only when
   "Show remote images" is on in the settings. Images on a network share (`\\host\share`) named by a document are
@@ -170,6 +173,7 @@ is no default shortcut; assign one in Notepad++'s shortcut mapper if you want it
 | Settings | `%APPDATA%\Notepad++\plugins\config\AIMarkdownPlusPlus\settings.json` |
 | Log | `plugin.log` in the same folder (rolled once to `plugin.log.1` past 1MB) |
 | WebView2 profile | `WebView2\` in the same folder |
+| Copy of the syntax examples | `samples\` in the same folder |
 | Meaning search index | `index\<one per folder>\` in the same folder (`manifest.json`, `vectors.bin`) |
 | Conversations and originals from an earlier version | `chats\`, `backups\` in the same folder (no longer used; safe to delete) |
 
