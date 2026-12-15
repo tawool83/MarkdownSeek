@@ -7,16 +7,6 @@
 // {0} {1}은 t()에 넘긴 값이 들어갈 자리다.
 
 const EN = {
-  // 대화할 수 없는 까닭 (chat.state의 reason)
-  'AI 공급자를 설정해 주세요.': 'Choose an AI provider in the settings.',
-  'API 키를 입력해 주세요.': 'Enter an API key in the settings.',
-  '저장된 API 키를 이 PC에서 풀 수 없습니다. 설정에서 키를 다시 입력해 주세요.':
-    'The stored API key cannot be unlocked on this PC. Enter the key again in the settings.',
-  '모델을 설정해 주세요. 설정의 [연결 확인]으로 목록에서 고를 수 있습니다.':
-    'Choose a model in the settings. [Check connection] loads the list to pick from.',
-  'OpenAI 호환 엔드포인트 주소가 올바르지 않습니다. 설정에서 확인해 주세요.':
-    'The OpenAI-compatible endpoint is not a valid address. Check it in the settings.',
-
   // 작업 폴더
   '파일을 세는 중...': 'Counting files…',
   '파일 수를 알 수 없음': 'File count unknown',
@@ -24,100 +14,70 @@ const EN = {
   '문서 {0}개 · 전체 파일 {1}개': '{0} documents · {1} files in all',
   '폴더 창에서 보기': 'Show in Explorer',
   '변경': 'Change',
-  '작업 폴더가 준비됐습니다.': 'The work folder is ready.',
   '폴더를 찾을 수 없습니다: {0}': 'The folder was not found: {0}',
   '다시 지정': 'Set it again',
-  '작업 폴더를 지정하면 그 폴더의 문서를 상대로 대화할 수 있습니다.':
-    'Set a work folder and you can talk about the documents in it.',
+  '작업 폴더를 지정하면 그 폴더의 문서를 찾을 수 있습니다.':
+    'Set a work folder to search the documents in it.',
   '작업 폴더 지정': 'Set a work folder',
-
-  // 답의 상태
-  '생각하는 중...': 'Thinking…',
-  '답변을 기다리는 중...': 'Waiting for an answer…',
-  '답변이 길어 중간에 끊겼습니다.': 'The answer was long and got cut off.',
-  '모델이 이 요청에 답하지 않았습니다.': 'The model did not answer this request.',
-  '중단됨': 'Stopped',
-  '요청을 처리하지 못했습니다.': 'The request could not be handled.',
-  '다시 시도': 'Try again',
-  '이어서': 'Continue',
-  '계속': 'Carry on',
-  '무엇이든 물어보세요.': 'Ask anything.',
-
-  // 답 안의 이미지 (불러오지 않는다)
-  '채팅에서는 이미지를 불러오지 않습니다': 'Images are not loaded in the chat',
-  '이미지 (표시 안 함)': 'image (not shown)',
-
-  // 코드 블록의 버튼
-  '복사': 'Copy',
-  '삽입': 'Insert',
-  '교체': 'Replace',
-  '에디터의 커서 위치에 넣습니다': 'Puts it at the cursor in the editor',
-  '에디터에서 선택한 영역을 바꿉니다': 'Replaces what is selected in the editor',
-  '복사됨': 'Copied',
-  '삽입됨': 'Inserted',
-  '교체됨': 'Replaced',
-  '완료': 'Done',
-  '실패': 'Failed',
-  '복사 실패': 'Copy failed',
-
-  // 답이 부른 도구
-  '도구 {0}번': '{0} tool calls',
-  ' · 실패 {0}': ' · {0} failed',
-  'Notepad++에서 열기': 'Open in Notepad++',
-
-  // 변경안
-  '적용함': 'applied',
-  '거절함': 'rejected',
-  '적용 못 함': 'not applied',
-  '되돌림': 'taken back',
-  '📝 변경안 · 파일 {0}개': '📝 Proposal · {0} file(s)',
-  '모두 적용': 'Apply all',
-  '모두 거절': 'Reject all',
-  '되돌리기': 'Take back',
-  '비교': 'Diff',
-  '새 파일': 'new file',
-  '적용': 'Apply',
-  '다시 적용': 'Apply again',
-  '거절': 'Reject',
-  '미리 보기': 'Preview',
-  '… 나머지는 [비교]로 봅니다.\n': '… see the rest with [Diff].\n',
-
-  // 질문에 붙인 것
-  '🔁 변경안 결과를 함께 보냄': '🔁 Sent with the proposal results',
-  '선택 영역 · ': 'Selection · ',
-  '{0} ({1}줄)': '{0} ({1} lines)',
-
-  // 대화 목록과 입력창
-  '새 대화': 'New chat',
-  '삭제': 'Delete',
-  '지난 대화': 'Earlier conversations',
-  '설정 열기': 'Open settings',
   '닫기': 'Close',
-  '현재 문서': 'Current document',
-  '현재 문서 전체를 이번 질문에 붙입니다': 'Attaches the whole document to this question',
-  '선택 영역': 'Selection',
-  '에디터에서 선택한 부분을 이번 질문에 붙입니다': 'Attaches what is selected in the editor to this question',
-  '질문을 입력하세요 (Enter 전송, Shift+Enter 줄바꿈)': 'Ask a question (Enter to send, Shift+Enter for a new line)',
-  '보내기': 'Send',
-  '중단': 'Stop',
-  'AIMarkdownPlusPlus - AI 채팅': 'AIMarkdownPlusPlus - AI Chat',
 
-  // 자주 쓰는 작업: 이름과 입력창에 들어가는 글
-  '중복 내용 찾기': 'Find duplicates',
-  '작업 폴더의 문서들에서 내용이 겹치거나 중복된 부분을 찾아 파일과 줄로 알려 줘. 고치지는 말고 목록과 어떻게 합치면 좋을지만.':
-    'Find content that overlaps or repeats across the documents in the work folder and tell me where it is, by file and line. ' +
-    'Do not change anything: just the list and how you would merge it.',
-  '오타와 맞춤법': 'Typos and spelling',
-  '작업 폴더의 문서에서 오타와 맞춤법 오류를 찾아 고치는 변경안을 만들어 줘. 뜻이 바뀌는 수정은 하지 마.':
-    'Find typos and spelling mistakes in the documents in the work folder and propose changes that fix them. ' +
-    'Do not make edits that change the meaning.',
-  '형식 통일': 'Consistent formatting',
-  '작업 폴더의 Markdown 문서들의 형식(제목 단계, 목록 기호, 빈 줄)을 하나로 맞추는 변경안을 만들어 줘. 먼저 어떤 규칙으로 맞출지 알려 줘.':
-    'Propose changes that make the formatting of the Markdown documents in the work folder consistent ' +
-    '(heading levels, list markers, blank lines). Tell me the rules you would settle on first.',
-  '요약 문서 만들기': 'Write a summary',
-  '작업 폴더의 문서들을 읽고 핵심을 정리한 요약 문서를 새 파일 요약.md로 만드는 변경안을 만들어 줘.':
-    'Read the documents in the work folder and propose a change that creates summary.md, a new file holding the main points.',
+  // 검색
+  'AIMarkdownPlusPlus - 검색': 'AIMarkdownPlusPlus - Search',
+  '작업 폴더에서 찾기': 'Search the work folder',
+  '검색어': 'Search words',
+  '찾을 낱말을 입력하세요.': 'Type the words to look for.',
+  '결과 {0}개': '{0} results',
+  '결과가 없습니다.': 'No results.',
+  '단어': 'words',
+  '뜻': 'meaning',
+  '단어 · 뜻': 'words · meaning',
+  '뜻 검색 중...': 'Searching by meaning…',
+
+  // 색인 (index-status.js)
+  '접기': 'Hide',
+  '자세히': 'Details',
+  '1분 미만': 'under a minute',
+  '약 {0}분': 'about {0} min',
+  '약 {0}시간 {1}분': 'about {0} h {1} min',
+  '색인: 바뀐 파일을 찾는 중...': 'Index: looking for changed files…',
+  '이전 폴더 {0}의 색인을 마치는 중 ({1} / {2})': 'Finishing the index of the previous folder {0} ({1} / {2})',
+  '색인 중 {0}': 'Indexing {0}',
+  '남은 시간 {0}': '{0} left',
+  '색인 일시정지 {0}': 'Indexing paused {0}',
+  '색인 중지됨 {0}': 'Indexing stopped {0}',
+  '뜻 검색 준비됨 · 문서 {0}개': 'Meaning search ready · {0} documents',
+  '색인 모델({0})과 설정 모델({1})이 다릅니다. 다시 색인할 때까지 단어 검색만 합니다.':
+    'The index model ({0}) differs from the settings ({1}). Only word search works until you index again.',
+  '색인 멈춤: {0}': 'Indexing stopped: {0}',
+  '일시정지': 'Pause',
+  '계속': 'Resume',
+  '처음부터 다시': 'Rebuild',
+  '다시 시도': 'Retry',
+  '설정': 'Settings',
+  '폴더': 'Folder',
+  '모델': 'Model',
+  '차원 {0}': '{0} dimensions',
+  '서버': 'Server',
+  '색인된 문서': 'Indexed',
+  '{0}개 · 조각 {1}개': '{0} documents · {1} chunks',
+  '이번 회차': 'This run',
+  '{0}개 중 {1}개 완료 · 실패 {2}개 · 대기 {3}개': '{1} of {0} done · {2} failed · {3} waiting',
+  '조각': 'Chunks',
+  '{0}개 · 다시 씀 {1}개 · 새로 임베딩 {2}개': '{0} · {1} reused · {2} embedded',
+  '건너뜀': 'Skipped',
+  '크기 상한을 넘는 파일 {0}개': '{0} files over the size limit',
+  '지금 파일': 'Current file',
+  '걸린 시간': 'Elapsed',
+  '남은 시간': 'Remaining',
+  '색인하지 못한 파일': 'Files that could not be indexed',
+  '기다리는 파일': 'Waiting files',
+  '중지': 'Stop',
+  '다시 비교': 'Compare again',
+
+  // 코드 블록의 버튼 (미리보기)
+  '복사': 'Copy',
+  '복사됨': 'Copied',
+  '복사 실패': 'Copy failed',
 
   // 미리보기 페이지
   '원격 이미지는 설정에서 "원격 이미지 표시"를 켜야 보입니다: {0}':

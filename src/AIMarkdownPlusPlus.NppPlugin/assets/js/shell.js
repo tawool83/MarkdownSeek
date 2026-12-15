@@ -1,4 +1,4 @@
-// 두 페이지(미리보기, 채팅)의 공통 틀: 준비 알림, 테마 적용, 오류 보고.
+// 두 페이지(미리보기, 검색)의 공통 틀: 준비 알림, 테마 적용, 오류 보고.
 // Design Ref: workspace-chat §4.2 - app.* 메시지는 페이지가 자기 패널의 호스트와 주고받는다.
 import { on, post } from './bridge.js';
 import { translate, useLanguage } from './i18n.js';

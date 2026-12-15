@@ -68,6 +68,16 @@ namespace AIMarkdownPlusPlus.NppPlugin.Tests
         }
 
         [Theory]
+        [InlineData("## 7. 표", "7-표")]
+        [InlineData("## 7. Tables", "7-tables")]
+        [InlineData("## 설치 방법", "설치-방법")]
+        [InlineData("## C# & .NET", "c--net")]
+        public void Heading_ids_keep_korean_and_numbers_like_github(string heading, string id)
+        {
+            Assert.Contains("id=\"" + id + "\"", _renderer.Render(heading + "\n"));
+        }
+
+        [Theory]
         [InlineData(null)]
         [InlineData("")]
         public void Empty_input_gives_empty_html(string markdown)

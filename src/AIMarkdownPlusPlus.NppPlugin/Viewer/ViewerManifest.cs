@@ -18,7 +18,6 @@ namespace AIMarkdownPlusPlus.Viewer
 
         public static ModuleManifest Value => new ModuleManifest(
             "viewer",
-            false,
             new PanelSpec("AIMarkdownPlusPlus", "index.html", Toggle, true),
             // 기본 단축키는 지정하지 않는다 (원본의 Ctrl+Shift+M과 겹치지 않게). Design Ref: §5.1
             new MenuCommandSpec(Toggle, UiText.T("미리보기 열기/닫기", "Open/Close Preview"), 100, true),

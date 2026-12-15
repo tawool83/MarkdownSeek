@@ -16,6 +16,11 @@
 
   The plugin starts from default settings unless -SettingsJson is given.
 
+  With -Semantic the run also checks meaning search (workspace-search section 13): it starts
+  scripts\fake-embedding-server.py (Python, 127.0.0.1 only), copies tests\samples into a work
+  folder, turns meaning search on, waits for the index to finish, types a query into the search
+  panel and requires the merged results to contain meaning results. No real model is used.
+
   Use a portable Notepad++ (one that has doLocalConf.xml) so that the installed
   Notepad++ and its settings are left alone.
 
@@ -30,6 +35,10 @@
   .\scripts\smoke-test.ps1 -NppDir C:\tools\npp `
       -SettingsJson '{"Theme":"Dark","CustomCss":"#content{letter-spacing:3px}"}' `
       -Expect 'theme=dark, background=rgb\(30, 30, 30\), letterSpacing=3px'
+
+.EXAMPLE
+  # Index the samples with the fake embedding server and search by meaning.
+  .\scripts\smoke-test.ps1 -NppDir C:\tools\npp -Semantic
 #>
 param(
     [Parameter(Mandatory)] [string] $NppDir,
@@ -39,7 +48,10 @@ param(
     # Content for the plugin's settings.json. Without it the plugin starts from defaults.
     [string] $SettingsJson,
     # Regular expression that some line of the log must match, on top of the usual checks.
-    [string] $Expect
+    [string] $Expect,
+    # Also index a work folder with the fake embedding server and check meaning search.
+    [switch] $Semantic,
+    [int] $EmbeddingPort = 18435
 )
 
 $ErrorActionPreference = 'Stop'
@@ -74,9 +86,36 @@ if (Test-Path $log) { Remove-Item $log -Force }
 $configDir = Split-Path $log -Parent
 $settingsFile = Join-Path $configDir 'settings.json'
 if (Test-Path $settingsFile) { Remove-Item $settingsFile -Force }
-# Each run starts without chat history, so the probe sees only its own conversation.
-$chatsDir = Join-Path $configDir 'chats'
-if (Test-Path $chatsDir) { Remove-Item $chatsDir -Recurse -Force }
+# Start every run from an empty index.
+$indexDir = Join-Path $configDir 'index'
+if (Test-Path $indexDir) { Remove-Item $indexDir -Recurse -Force }
+
+$server = $null
+if ($Semantic) {
+    # Indexing the samples and the first query take longer than the viewer checks.
+    if (-not $PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 150 }
+    if ($SettingsJson) { throw '-Semantic writes its own settings; do not combine it with -SettingsJson.' }
+    $python = Get-Command python -ErrorAction SilentlyContinue
+    if (-not $python) { throw '-Semantic needs Python on PATH for scripts\fake-embedding-server.py.' }
+
+    $work = Join-Path $NppDir 'smoke-work'
+    if (Test-Path $work) { Remove-Item $work -Recurse -Force }
+    Copy-Item (Join-Path $repoRoot 'tests\samples') $work -Recurse
+
+    $settings = @{
+        WorkFolder       = $work
+        SemanticEnabled  = $true
+        EmbeddingBaseUrl = "http://127.0.0.1:$EmbeddingPort/v1"
+        EmbeddingModel   = 'fake-embed'
+    }
+    $SettingsJson = $settings | ConvertTo-Json
+    if (-not $Expect) { $Expect = 'Smoke meaning search: results=\d+, semantic=[1-9]' }
+
+    $server = Start-Process $python.Source -ArgumentList '-I', ('"' + (Join-Path $PSScriptRoot 'fake-embedding-server.py') + '"'), $EmbeddingPort -PassThru -WindowStyle Hidden
+    Start-Sleep -Milliseconds 800
+    if ($server.HasExited) { throw "The fake embedding server did not start (port $EmbeddingPort in use?)." }
+}
+
 if ($SettingsJson) {
     $null = New-Item -ItemType Directory -Force $configDir
     [System.IO.File]::WriteAllText($settingsFile, $SettingsJson, (New-Object System.Text.UTF8Encoding($false)))
@@ -104,6 +143,7 @@ while ((Get-Date) -lt $deadline) {
 # Give Notepad++ a moment to close by itself, then make sure it is gone.
 if (-not $process.HasExited) { $null = $process.WaitForExit(5000) }
 if (-not $process.HasExited) { $process.Kill() }
+if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force }
 
 Write-Host '--- plugin.log ---'
 if (Test-Path $log) { Get-Content $log -Encoding UTF8 | Write-Host } else { Write-Host '(no log written: the plugin was not loaded)' }

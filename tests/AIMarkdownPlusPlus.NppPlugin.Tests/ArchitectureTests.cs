@@ -55,10 +55,10 @@ namespace AIMarkdownPlusPlus.Tests
         }
 
         [Fact]
-        public void Viewer_does_not_reference_Chat_Core_or_Npp_interop()
+        public void Viewer_does_not_reference_Search_Core_or_Npp_interop()
         {
             AssertNoUsing("Viewer",
-                "AIMarkdownPlusPlus.Chat",
+                "AIMarkdownPlusPlus.Search",
                 "AIMarkdownPlusPlus.Core",
                 "Kbg.NppPluginNET",
                 "NppDemo",
@@ -70,9 +70,9 @@ namespace AIMarkdownPlusPlus.Tests
         }
 
         [Fact]
-        public void Chat_does_not_reference_Viewer_or_Npp_interop()
+        public void Search_does_not_reference_Viewer_or_Npp_interop()
         {
-            AssertNoUsing("Chat",
+            AssertNoUsing("Search",
                 "AIMarkdownPlusPlus.Viewer",
                 "Kbg.NppPluginNET",
                 "NppDemo",
@@ -83,11 +83,35 @@ namespace AIMarkdownPlusPlus.Tests
         }
 
         [Fact]
-        public void Chat_leaves_path_checks_to_WorkspacePath()
+        public void Each_web_message_has_one_handler()
+        {
+            // bridge.js는 메시지 종류마다 처리기를 하나만 받고, 두 번째 등록은 예외를 던진다.
+            // 모듈의 최상위에서 던지면 페이지 전체가 뜨지 않는다(검색 패널이 비어 버린다).
+            string scripts = Path.Combine(PluginSourceRoot(), "assets", "js");
+            var registration = new Regex(@"\bon\('(?<type>[^']+)'");
+            var owners = new Dictionary<string, string>();
+            var duplicates = new List<string>();
+            foreach (string file in Directory.GetFiles(scripts, "*.js"))
+            {
+                foreach (Match match in registration.Matches(File.ReadAllText(file)))
+                {
+                    string type = match.Groups["type"].Value;
+                    string owner;
+                    if (owners.TryGetValue(type, out owner)) duplicates.Add(type + ": " + owner + ", " + Path.GetFileName(file));
+                    else owners[type] = Path.GetFileName(file);
+                }
+            }
+
+            Assert.True(owners.Count > 5, "처리기 등록을 찾지 못했습니다.");
+            Assert.True(duplicates.Count == 0, "같은 메시지의 처리기가 둘입니다:\n" + string.Join("\n", duplicates));
+        }
+
+        [Fact]
+        public void Search_leaves_path_checks_to_WorkspacePath()
         {
             // 작업 폴더 안인지 판단하는 곳은 Core의 WorkspacePath 하나다. Design Ref: workspace-chat §7
-            // Chat이 경로를 직접 정규화하거나 접두어를 비교하기 시작하면 규칙이 둘로 갈라진다.
-            string root = Path.Combine(PluginSourceRoot(), "Chat");
+            // Search가 경로를 직접 정규화하거나 접두어를 비교하기 시작하면 규칙이 둘로 갈라진다.
+            string root = Path.Combine(PluginSourceRoot(), "Search");
             foreach (string file in Directory.GetFiles(root, "*.cs", SearchOption.AllDirectories))
             {
                 string source = File.ReadAllText(file);
@@ -101,7 +125,7 @@ namespace AIMarkdownPlusPlus.Tests
         {
             AssertNoUsing("Infrastructure",
                 "AIMarkdownPlusPlus.Viewer",
-                "AIMarkdownPlusPlus.Chat",
+                "AIMarkdownPlusPlus.Search",
                 "AIMarkdownPlusPlus.Core");
         }
 
@@ -109,7 +133,7 @@ namespace AIMarkdownPlusPlus.Tests
         public void Core_does_not_reference_UI_or_host_assemblies()
         {
             Assembly core = typeof(CoreInfo).Assembly;
-            // Newtonsoft.Json은 허용한다: 공급자가 JSON을 만들고 읽는다 (workspace-chat §14.2).
+            // Newtonsoft.Json은 허용한다: 임베딩 요청과 색인 목록을 JSON으로 만들고 읽는다 (workspace-search §5).
             string[] forbidden = { "System.Windows.Forms", "Microsoft.Web.WebView2", "PresentationFramework", "AIMarkdownPlusPlus" };
 
             var violations = core.GetReferencedAssemblies()
@@ -134,7 +158,7 @@ namespace AIMarkdownPlusPlus.Tests
         [Fact]
         public void Only_the_providers_in_Core_touch_the_network()
         {
-            // Design Ref: workspace-chat §14.2 - 네트워크로 나가는 곳은 Core/Providers 한 곳이다.
+            // Design Ref: workspace-chat §14.2, workspace-search §12 - 네트워크로 나가는 곳은 Core/Providers 한 곳이다.
             // (WebView2가 원격 이미지를 받는 것은 브라우저의 일이고 설정으로 따로 막는다.)
             var outside = SourceFilesUsing("(HttpClient|HttpWebRequest|WebClient|TcpClient|Socket)")
                 .Where(file => !file.StartsWith("AIMarkdownPlusPlus.Core/Providers/"))
@@ -153,14 +177,14 @@ namespace AIMarkdownPlusPlus.Tests
         }
 
         [Fact]
-        public void The_chat_page_keeps_the_strict_content_security_policy()
+        public void The_search_page_keeps_the_strict_content_security_policy()
         {
-            // 웹은 네트워크에 나가지 않는다. AI 호출은 호스트가 한다. Design Ref: workspace-chat §14.13
-            string chat = File.ReadAllText(Path.Combine(PluginSourceRoot(), "assets", "chat.html"));
+            // 웹은 네트워크에 나가지 않는다. 임베딩 호출은 호스트가 한다. Design Ref: workspace-search §9
+            string page = File.ReadAllText(Path.Combine(PluginSourceRoot(), "assets", "search.html"));
 
-            Assert.Contains("default-src 'none'", chat);
-            Assert.DoesNotContain("connect-src", chat);
-            Assert.DoesNotContain("'unsafe-eval'", chat);
+            Assert.Contains("default-src 'none'", page);
+            Assert.DoesNotContain("connect-src", page);
+            Assert.DoesNotContain("'unsafe-eval'", page);
         }
 
         [Fact]

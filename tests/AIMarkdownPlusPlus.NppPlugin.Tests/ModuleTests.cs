@@ -3,17 +3,17 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
-using AIMarkdownPlusPlus.Chat;
 using AIMarkdownPlusPlus.Infrastructure.Hosting;
 using AIMarkdownPlusPlus.Infrastructure.Modules;
 using AIMarkdownPlusPlus.Infrastructure.Web;
+using AIMarkdownPlusPlus.Search;
 using AIMarkdownPlusPlus.Viewer;
 using Newtonsoft.Json.Linq;
 using Xunit;
 
 namespace AIMarkdownPlusPlus.Tests
 {
-    /// <summary>모듈의 선언과 메뉴 구성. Design Ref: workspace-chat §3.1, §3.2, §8.2</summary>
+    /// <summary>모듈의 선언과 메뉴 구성. Design Ref: workspace-chat §3.1, §3.2, §8.2, workspace-search §3</summary>
     public class MenuBuilderTests
     {
         private static readonly MenuCommandSpec[] RootCommands =
@@ -24,7 +24,7 @@ namespace AIMarkdownPlusPlus.Tests
 
         private static IReadOnlyList<MenuEntry> BuildReal()
         {
-            return MenuBuilder.Build(new[] { ViewerManifest.Value, ChatManifest.Value }, RootCommands);
+            return MenuBuilder.Build(new[] { ViewerManifest.Value, SearchManifest.Value }, RootCommands);
         }
 
         private static string Describe(IEnumerable<MenuEntry> entries)
@@ -37,7 +37,7 @@ namespace AIMarkdownPlusPlus.Tests
         public void Commands_are_ordered_and_groups_are_separated()
         {
             Assert.Equal(
-                "viewer.toggle | chat.toggle | chat.pickWorkspace | chat.useCurrentFolder | --- | viewer.syncScroll | --- | " +
+                "viewer.toggle | search.toggle | search.pickWorkspace | search.useCurrentFolder | --- | viewer.syncScroll | --- | " +
                 "viewer.exportHtml | viewer.exportPdf | viewer.copyHtml | --- | root.settings | root.about",
                 Describe(BuildReal()));
         }
@@ -50,41 +50,16 @@ namespace AIMarkdownPlusPlus.Tests
         }
 
         [Fact]
-        public void Chat_toggle_is_command_1()
+        public void Search_toggle_is_command_1()
         {
-            Assert.Equal(1, MenuBuilder.IndexOf(BuildReal(), "chat", ChatManifest.Toggle));
-        }
-
-        [Fact]
-        public void Commands_of_an_ai_module_are_not_split_by_a_separator()
-        {
-            // 숨겨도 구분선이 겹치지 않으려면 AI 모듈의 명령이 한 묶음 안에 있어야 한다.
-            foreach (ModuleManifest module in new[] { ViewerManifest.Value, ChatManifest.Value }.Where(m => m.RequiresAi))
-            {
-                int[] groups = module.Commands.Select(command => command.Order / 100).Distinct().ToArray();
-                Assert.True(groups.Length <= 1, module.Name + "의 명령이 여러 묶음에 걸쳐 있습니다.");
-            }
-        }
-
-        [Fact]
-        public void Ai_module_between_other_commands_leaves_no_double_separator_when_removed()
-        {
-            var ai = new ModuleManifest("ai", true, null,
-                new MenuCommandSpec("a", "A", 110), new MenuCommandSpec("b", "B", 120));
-            var other = new ModuleManifest("other", false, null,
-                new MenuCommandSpec("x", "X", 100), new MenuCommandSpec("y", "Y", 200));
-
-            IReadOnlyList<MenuEntry> entries = MenuBuilder.Build(new[] { other, ai }, null);
-            Assert.Equal("other.x | ai.a | ai.b | --- | other.y", Describe(entries));
-
-            var withoutAi = entries.Where(entry => entry.IsSeparator || !entry.Module.RequiresAi).ToList();
-            Assert.Equal("other.x | --- | other.y", Describe(withoutAi));
+            // 이전 "채팅 열기"의 자리다. 사용자가 걸어 둔 단축키와 도킹 배치가 이어진다.
+            Assert.Equal(1, MenuBuilder.IndexOf(BuildReal(), "search", SearchManifest.Toggle));
         }
 
         [Fact]
         public void Same_order_keeps_declaration_order()
         {
-            var module = new ModuleManifest("m", false, null,
+            var module = new ModuleManifest("m", null,
                 new MenuCommandSpec("first", "1", 100), new MenuCommandSpec("second", "2", 100));
 
             Assert.Equal("m.first | m.second", Describe(MenuBuilder.Build(new[] { module }, null)));
@@ -93,7 +68,7 @@ namespace AIMarkdownPlusPlus.Tests
         [Fact]
         public void Duplicate_key_in_a_module_is_rejected()
         {
-            var module = new ModuleManifest("m", false, null,
+            var module = new ModuleManifest("m", null,
                 new MenuCommandSpec("same", "1", 100), new MenuCommandSpec("same", "2", 110));
 
             Assert.Throws<InvalidOperationException>(() => MenuBuilder.Build(new[] { module }, null));
@@ -105,7 +80,7 @@ namespace AIMarkdownPlusPlus.Tests
             IReadOnlyList<MenuEntry> entries = BuildReal();
 
             Assert.NotEqual(
-                MenuBuilder.IndexOf(entries, "viewer", "toggle"), MenuBuilder.IndexOf(entries, "chat", "toggle"));
+                MenuBuilder.IndexOf(entries, "viewer", "toggle"), MenuBuilder.IndexOf(entries, "search", "toggle"));
             Assert.Equal(-1, MenuBuilder.IndexOf(entries, "viewer", "nope"));
         }
     }
@@ -130,7 +105,7 @@ namespace AIMarkdownPlusPlus.Tests
         [InlineData("Infrastructure/Modules/ModuleManifest.cs")]
         [InlineData("Infrastructure/Modules/MenuBuilder.cs")]
         [InlineData("Viewer/ViewerManifest.cs")]
-        [InlineData("Chat/ChatManifest.cs")]
+        [InlineData("Search/SearchManifest.cs")]
         public void Declarations_use_only_the_base_library(string relativePath)
         {
             // 의존 DLL이 빠져도 메뉴를 등록하려면 선언이 그 DLL의 형식을 건드리지 않아야 한다.
@@ -147,21 +122,21 @@ namespace AIMarkdownPlusPlus.Tests
         }
 
         [Fact]
-        public void Chat_has_its_own_panel_and_page()
+        public void Search_has_its_own_panel_and_page()
         {
-            Assert.Equal("chat.html", ChatManifest.Value.Panel.Page);
-            Assert.NotEqual(ViewerManifest.Value.Panel.Title, ChatManifest.Value.Panel.Title);
-            Assert.False(ChatManifest.Value.Panel.ServesDocumentImages);
+            Assert.Equal("search.html", SearchManifest.Value.Panel.Page);
+            Assert.NotEqual(ViewerManifest.Value.Panel.Title, SearchManifest.Value.Panel.Title);
+            Assert.False(SearchManifest.Value.Panel.ServesDocumentImages);
             Assert.True(ViewerManifest.Value.Panel.ServesDocumentImages);
         }
 
         [Fact]
         public void Panel_pages_exist_and_share_one_content_security_policy()
         {
-            // Design Ref: workspace-chat §7 — 채팅 페이지도 네트워크에 나가지 않는다.
+            // Design Ref: workspace-chat §7 — 검색 페이지도 네트워크에 나가지 않는다.
             var csp = new Regex("Content-Security-Policy\"\\s+content=\"(?<value>[^\"]+)\"");
             var policies = new List<string>();
-            foreach (ModuleManifest module in new[] { ViewerManifest.Value, ChatManifest.Value })
+            foreach (ModuleManifest module in new[] { ViewerManifest.Value, SearchManifest.Value })
             {
                 string path = Path.Combine(PluginSourceRoot(), "assets", module.Panel.Page);
                 Assert.True(File.Exists(path), "페이지가 없습니다: " + path);
@@ -202,7 +177,7 @@ namespace AIMarkdownPlusPlus.Tests
         [Fact]
         public void Every_panel_has_its_toggle_command()
         {
-            foreach (ModuleManifest module in new[] { ViewerManifest.Value, ChatManifest.Value })
+            foreach (ModuleManifest module in new[] { ViewerManifest.Value, SearchManifest.Value })
             {
                 if (module.Panel == null) continue;
                 Assert.Contains(module.Commands, command => command.Key == module.Panel.ToggleCommandKey);
@@ -213,9 +188,7 @@ namespace AIMarkdownPlusPlus.Tests
         public void Module_names_match_the_modules()
         {
             Assert.Equal(new ViewerModule().Name, ViewerManifest.Value.Name);
-            Assert.Equal(new ChatModule().Name, ChatManifest.Value.Name);
-            Assert.False(ViewerManifest.Value.RequiresAi);
-            Assert.True(ChatManifest.Value.RequiresAi);
+            Assert.Equal(new SearchModule().Name, SearchManifest.Value.Name);
         }
     }
 
@@ -234,7 +207,7 @@ namespace AIMarkdownPlusPlus.Tests
             b.On(MessageRouter.ReadyType, payload => readyB++);
 
             a.Post("viewer.render", new { seq = 1 });
-            b.Post("chat.workspace", new { state = "none" });
+            b.Post("search.workspace", new { state = "none" });
             a.Dispatch(new JObject { ["type"] = "app.ready", ["payload"] = new JObject() }.ToString());
 
             Assert.Equal(1, readyA);

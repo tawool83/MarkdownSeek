@@ -1,4 +1,4 @@
-/* Markdown 본문과 코드 블록. 미리보기(#content)와 채팅의 답(.turn-text)에 .markdown 클래스로 붙는다.
+/* Markdown 본문과 코드 블록. 미리보기(#content)에 .markdown 클래스로 붙는다.
    색은 app.css의 변수를 쓴다. 내보낸 HTML 파일에도 들어간다. */
 
 .markdown {

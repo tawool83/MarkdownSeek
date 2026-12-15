@@ -5,14 +5,12 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
-using AIMarkdownPlusPlus.Chat;
 using AIMarkdownPlusPlus.Core;
-using AIMarkdownPlusPlus.Core.Providers;
-using AIMarkdownPlusPlus.Core.Tasks;
 using AIMarkdownPlusPlus.Core.Workspace;
 using AIMarkdownPlusPlus.Infrastructure.Localization;
 using AIMarkdownPlusPlus.Infrastructure.Modules;
 using AIMarkdownPlusPlus.Infrastructure.Settings;
+using AIMarkdownPlusPlus.Search;
 using AIMarkdownPlusPlus.Viewer;
 using Xunit;
 
@@ -76,17 +74,17 @@ namespace AIMarkdownPlusPlus.Tests
             UseEnglish();
 
             Assert.Equal("en", UiText.Language);
-            Assert.Equal("AI Chat", ChatManifest.Value.Panel.Title);
+            Assert.Equal("Search", SearchManifest.Value.Panel.Title);
             Assert.Equal(
                 new[] { "Open/Close Preview", "Synchronize Scrolling", "Export to HTML...", "Export to PDF...", "Copy HTML to Clipboard" },
                 ViewerManifest.Value.Commands.Select(command => command.Text).ToArray());
             Assert.Equal(
-                new[] { "Open/Close Chat", "Set Work Folder...", "Use Current Document's Folder as Work Folder" },
-                ChatManifest.Value.Commands.Select(command => command.Text).ToArray());
+                new[] { "Open/Close Search", "Set Work Folder...", "Use Current Document's Folder as Work Folder" },
+                SearchManifest.Value.Commands.Select(command => command.Text).ToArray());
 
             // 모듈 이름과 명령 Key는 번역하지 않는다. 메시지 type과 저장해 둔 도킹 배치가 이것을 쓴다.
             Assert.Equal("viewer", ViewerManifest.Value.Name);
-            Assert.Equal("chat", ChatManifest.Value.Name);
+            Assert.Equal("search", SearchManifest.Value.Name);
             Assert.Equal(ViewerManifest.Toggle, ViewerManifest.Value.Commands[0].Key);
         }
 
@@ -100,8 +98,8 @@ namespace AIMarkdownPlusPlus.Tests
             using (var dialog = new SettingsDialog(settings))
             {
                 Assert.Equal(UiText.Auto, dialog.LanguageValue);
-                Assert.Contains("Check connection", dialog.VisibleText());
-                Assert.Contains("No key stored", dialog.VisibleText());
+                Assert.Contains("Extensions to search", dialog.VisibleText());
+                Assert.DoesNotContain("검색", dialog.VisibleText());
 
                 dialog.LanguageValue = UiText.Korean;
                 dialog.ApplyTo(settings);
@@ -116,47 +114,14 @@ namespace AIMarkdownPlusPlus.Tests
         }
 
         [Fact]
-        public void Chat_messages_are_english()
-        {
-            UseEnglish();
-
-            Assert.Contains("spending limit", ChatText.Describe(
-                new ProviderException(ProviderErrorKind.RateLimit, 429) { ErrorCode = "enforced_spend_limit_reached" }));
-            Assert.Contains("Too many requests", ChatText.Describe(new ProviderException(ProviderErrorKind.RateLimit, 429)));
-            Assert.Contains("ollama pull", ChatText.Describe(new ProviderException(ProviderErrorKind.ModelNotFound, 404), local: true));
-            Assert.Contains("Continue?", ChatText.Notice("api.anthropic.com"));
-            Assert.Contains("length limit", ChatText.ContinuePrompt);
-
-            // 시스템 프롬프트는 언어와 상관없이 영어다. 모델은 사용자가 쓰는 언어로 답한다.
-            Assert.Contains("You are an assistant inside AIMarkdownPlusPlus", ChatText.SystemPrompt);
-        }
-
-        [Fact]
-        public void The_tools_and_their_results_are_english()
+        public void Core_text_follows_the_language()
         {
             UseEnglish();
 
             WorkspacePath workspace;
             string reason;
-            Assert.True(WorkspacePath.TryCreate("C:\\notes", out workspace, out reason));
-            var tools = new WorkspaceTools(workspace);
-
-            ToolDefinition list = tools.Definitions.Single(tool => tool.Name == WorkspaceTools.ListFiles);
-            Assert.Contains("Lists the files in the work folder", list.Description);
-            Assert.DoesNotContain("작업 폴더", list.Description);
-
-            // 도구 이름과 인자 이름은 번역하지 않는다. 모델이 이 이름으로 부른다.
-            Assert.Equal(
-                new[] { "list_files", "search_text", "read_file", "propose_changes" },
-                tools.Definitions.Select(tool => tool.Name).ToArray());
-
-            ToolOutcome unknown = tools.Run("no_such_tool", new Newtonsoft.Json.Linq.JObject(), CancellationToken.None);
-            Assert.True(unknown.IsError);
-            Assert.Contains("Unknown tool", unknown.Content);
-
             // Core의 다른 글도 같은 언어를 따른다.
-            WorkspacePath ignored;
-            Assert.False(WorkspacePath.TryCreate("", out ignored, out reason));
+            Assert.False(WorkspacePath.TryCreate("", out workspace, out reason));
             Assert.Equal("The folder path is empty.", reason);
         }
 
@@ -211,10 +176,10 @@ namespace AIMarkdownPlusPlus.Tests
             string assets = AssetsRoot();
             string i18n = File.ReadAllText(Path.Combine(assets, "js", "i18n.js"));
             var keys = new HashSet<string>(DictionaryKey.Matches(i18n).Cast<Match>().Select(match => match.Groups["key"].Value));
-            Assert.True(keys.Count > 50, "사전이 비었습니다: i18n.js를 읽지 못했을 수 있습니다.");
+            Assert.True(keys.Count > 15, "사전이 비었습니다: i18n.js를 읽지 못했을 수 있습니다.");
 
             var missing = new List<string>();
-            foreach (string name in new[] { "chat.js", "viewer.js" })
+            foreach (string name in new[] { "search.js", "search-app.js", "index-status.js", "viewer.js" })
             {
                 string source = File.ReadAllText(Path.Combine(assets, "js", name));
                 foreach (string line in CodeLines(source))
@@ -227,7 +192,7 @@ namespace AIMarkdownPlusPlus.Tests
                 }
             }
 
-            foreach (string name in new[] { "chat.html", "index.html" })
+            foreach (string name in new[] { "search.html", "index.html" })
             {
                 string html = HtmlComment.Replace(File.ReadAllText(Path.Combine(assets, name)), "");
                 IEnumerable<string> texts = HtmlNodeText.Matches(html).Cast<Match>()
@@ -247,13 +212,13 @@ namespace AIMarkdownPlusPlus.Tests
         {
             // HTML의 고정 글은 data-i18n 특성으로 바꾼다(i18n.js의 translate). 특성이 없으면 영어에서도 한국어가 보인다.
             string assets = AssetsRoot();
-            string chat = HtmlComment.Replace(File.ReadAllText(Path.Combine(assets, "chat.html")), "");
+            string page = HtmlComment.Replace(File.ReadAllText(Path.Combine(assets, "search.html")), "");
 
-            foreach (Match tag in new Regex(@"<(?<tag>button|textarea|select|option)\b[^>]*>").Matches(chat))
+            foreach (Match tag in new Regex(@"<(?<tag>button|input|textarea|select|option)\b[^>]*>").Matches(page))
             {
                 string markup = tag.Value;
-                int end = chat.IndexOf('<', tag.Index + markup.Length);
-                string text = end > 0 ? chat.Substring(tag.Index + markup.Length, end - tag.Index - markup.Length).Trim() : "";
+                int end = page.IndexOf('<', tag.Index + markup.Length);
+                string text = end > 0 ? page.Substring(tag.Index + markup.Length, end - tag.Index - markup.Length).Trim() : "";
                 bool korean = HasKorean(text) || HasKorean(markup);
                 if (korean)
                 {

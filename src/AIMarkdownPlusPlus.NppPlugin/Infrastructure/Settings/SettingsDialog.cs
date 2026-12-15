@@ -54,6 +54,7 @@ namespace AIMarkdownPlusPlus.Infrastructure.Settings
         private readonly ComboBox _theme = NewDropDown();
         private readonly ComboBox _language = NewDropDown();
         private readonly CheckBox _syncScroll = NewCheckBox(UiText.T("스크롤 동기화", "Synchronize scrolling"));
+        private readonly CheckBox _toolbarIcons = NewCheckBox(UiText.T("도구 모음에 단추 넣기 (미리보기, 검색, 문법 예시)", "Add toolbar buttons (Preview, Search, Syntax examples)"));
         private readonly TextBox _extensions = new TextBox { Width = 260 };
         private readonly CheckBox _includeNewFiles = NewCheckBox(UiText.T("저장 전 새 문서도 미리보기", "Preview new documents before they are saved"));
         private readonly CheckBox _remoteImages = NewCheckBox(UiText.T("원격 이미지 표시", "Show remote images"));
@@ -74,123 +75,49 @@ namespace AIMarkdownPlusPlus.Infrastructure.Settings
         private readonly CheckBox _openPdf = NewCheckBox(UiText.T("PDF를 내보낸 뒤 열기", "Open the PDF after exporting"));
         private readonly CheckBox _openHtml = NewCheckBox(UiText.T("HTML을 내보낸 뒤 열기", "Open the HTML after exporting"));
 
-        private readonly CheckBox _aiEnabled = NewCheckBox(UiText.T("AI 기능 사용", "Enable AI features"));
-        private readonly ComboBox _provider = NewDropDown();
-        private readonly List<string> _providerNames = new List<string>();
+        private readonly TextBox _searchExtensions = new TextBox { Width = 260 };
 
-        // 모델은 목록에서 고르거나 직접 적는다. 목록은 [연결 확인]이 채운다.
-        private readonly ComboBox _claudeModel = NewEditableList();
-        private readonly TextBox _openAiBaseUrl = new TextBox { Width = 260 };
-        private readonly ComboBox _openAiModel = NewEditableList();
-        private readonly TextBox _toolExtensions = new TextBox { Width = 260 };
-        private readonly NumericUpDown _toolReadLines = new NumericUpDown
+        // 뜻 검색(임베딩). Design Ref: workspace-search §6, §7
+        private readonly CheckBox _semantic = NewCheckBox(UiText.T("뜻 검색 사용 (임베딩 색인)", "Use meaning search (embedding index)"));
+        private readonly TextBox _embeddingUrl = new TextBox { Width = 260 };
+        private readonly ComboBox _embeddingModel = NewEditableList();
+        private readonly TextBox _embeddingKey = new TextBox { Width = 200, UseSystemPasswordChar = true };
+        private readonly Button _clearKey = new Button { Text = UiText.T("지우기", "Clear"), AutoSize = true };
+        private readonly Label _keyStatus = new Label { AutoSize = true, ForeColor = SystemColors.GrayText };
+        private readonly NumericUpDown _maxFileKb = new NumericUpDown
         {
-            Minimum = PluginSettings.MinToolReadLines,
-            Maximum = PluginSettings.MaxToolReadLines,
-            Increment = 100,
-            ThousandsSeparator = true,
+            Minimum = PluginSettings.MinIndexMaxFileKb,
+            Maximum = PluginSettings.MaxIndexMaxFileKb,
+            Increment = 64,
             Width = 90,
         };
-
-        // 저장된 키는 보여주지 않는다. 새로 입력한 값이 있을 때만 바꾼다. Design Ref: workspace-chat §14.6
-        private readonly KeyField _claudeKey = new KeyField(PluginSettings.ClaudeProviderName);
-        private readonly KeyField _openAiKey = new KeyField(PluginSettings.OpenAiProviderName);
-
         private readonly Button _check = new Button { Text = UiText.T("연결 확인", "Check connection"), AutoSize = true };
         private readonly Label _checkStatus = new Label { AutoSize = true, MaximumSize = new Size(320, 0) };
-        private readonly IAiConnectionProbe _probe;
+        private readonly List<Control> _semanticRows = new List<Control>();
+        private readonly IEmbeddingProbe _probe;
+        private readonly Action<string> _openLink;
+
+        /// <summary>Ollama를 내려받는 곳과 임베딩 모델 목록. 누르면 기본 브라우저로 연다.</summary>
+        internal const string OllamaDownloadUrl = "https://ollama.com/download";
+        internal const string OllamaEmbeddingModelsUrl = "https://ollama.com/search?c=embedding";
+
+        private readonly TextBox _pullCommand = new TextBox { ReadOnly = true, Width = 200, Font = new Font("Consolas", 9F) };
+        private readonly Button _copyPull = new Button { Text = UiText.T("복사", "Copy"), AutoSize = true };
+        private readonly Button _openSample = new Button { Text = UiText.T("Markdown 문법 예시 열기", "Open Markdown syntax examples"), AutoSize = true };
+
+        /// <summary>[Markdown 문법 예시 열기]로 닫혔다. 설정을 저장한 뒤 예시를 연다.</summary>
+        public bool OpenSampleRequested { get; private set; }
         private CancellationTokenSource _checkCancellation;
+        private string _storedKey;
+        private bool _keyCleared;
 
-        // 공급자마다 보이는 줄. 고른 공급자의 줄만 보인다.
-        private readonly List<Control> _claudeRows = new List<Control>();
-        private readonly List<Control> _openAiRows = new List<Control>();
-        private readonly List<Control> _checkRows = new List<Control>();
-        private bool _openAiRowsShown;   // 창을 띄우기 전에는 Control.Visible이 늘 false라 따로 둔다
-
-        /// <summary>API 키 입력란 하나. 저장된 키는 보여주지 않고, 상태 글과 [지우기]만 있다.</summary>
-        private sealed class KeyField
-        {
-            public KeyField(string provider)
-            {
-                Provider = provider;
-                Clear.Click += (sender, e) => ClearStored();
-                Box.TextChanged += (sender, e) =>
-                {
-                    // 새 키를 적기 시작하면 [지우기]는 없던 일로 한다.
-                    if (Box.Text.Length > 0 && Cleared)
-                    {
-                        Cleared = false;
-                        ShowStatus();
-                    }
-                };
-                Box.Margin = new Padding(0, 1, 6, 0);
-                Clear.Margin = new Padding(0);
-                Row.Controls.Add(Box);
-                Row.Controls.Add(Clear);
-            }
-
-            public string Provider { get; }
-
-            /// <summary>저장된 키가 없을 때의 글. OpenAI 호환은 키 없이도 쓴다.</summary>
-            public string EmptyText => Provider == PluginSettings.OpenAiProviderName
-                ? UiText.T("저장된 키 없음 (Ollama, LM Studio는 키 없이 씁니다)", "No key stored (Ollama and LM Studio need none)")
-                : UiText.T("저장된 키 없음", "No key stored");
-
-            public TextBox Box { get; } = new TextBox { Width = 260, UseSystemPasswordChar = true };
-            public Label Status { get; } = new Label { AutoSize = true, ForeColor = SystemColors.GrayText };
-            public Button Clear { get; } = new Button { Text = UiText.T("지우기", "Clear"), AutoSize = true };
-            public FlowLayoutPanel Row { get; } = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0) };
-            public string StoredCipher { get; private set; }
-            public bool Cleared { get; private set; }
-
-            public void Load(PluginSettings settings)
-            {
-                string stored;
-                StoredCipher = settings.ProtectedKeys != null && settings.ProtectedKeys.TryGetValue(Provider, out stored) &&
-                               !string.IsNullOrEmpty(stored) ? stored : null;
-                ShowStatus();
-            }
-
-            public void ClearStored()
-            {
-                Cleared = true;
-                Box.Text = "";
-                ShowStatus();
-            }
-
-            /// <summary>[연결 확인]에 쓸 저장된 키. 지우기로 했으면 없다.</summary>
-            public string EffectiveStored => Cleared ? null : StoredCipher;
-
-            public void ApplyTo(PluginSettings settings)
-            {
-                string key = Box.Text.Trim();
-                if (key.Length > 0)
-                {
-                    settings.ProtectedKeys[Provider] = SecretProtector.Protect(key);
-                }
-                else if (Cleared)
-                {
-                    settings.ProtectedKeys.Remove(Provider);
-                }
-            }
-
-            private void ShowStatus()
-            {
-                bool stored = StoredCipher != null && !Cleared;
-                Status.Text = stored
-                    ? UiText.T("저장됨 (바꾸려면 새 키를 입력하세요)", "Stored (type a new key to replace it)")
-                    : Cleared && StoredCipher != null
-                        ? UiText.T("확인을 누르면 저장된 키를 지웁니다", "The stored key is removed when you press OK")
-                        : EmptyText;
-                Clear.Enabled = stored;
-            }
-        }
-
-        /// <param name="probe">[연결 확인]. 없으면 버튼을 보이지 않는다.</param>
-        public SettingsDialog(PluginSettings current, IAiConnectionProbe probe = null)
+        /// <param name="probe">[연결 확인]. 없으면 단추를 감춘다.</param>
+        /// <param name="openLink">안내 링크를 여는 방법. 없으면 기본 브라우저로 연다.</param>
+        public SettingsDialog(PluginSettings current, IEmbeddingProbe probe = null, Action<string> openLink = null)
         {
             if (current == null) throw new ArgumentNullException(nameof(current));
             _probe = probe;
+            _openLink = openLink ?? (url => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }));
 
             Text = PluginInfo.Name + UiText.T(" 설정", " Settings");
             FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -215,7 +142,7 @@ namespace AIMarkdownPlusPlus.Infrastructure.Settings
             var tabs = new TabControl { Size = new Size(560, 470), Margin = new Padding(0, 0, 0, 8) };
             tabs.TabPages.Add(BuildGeneralPage());
             tabs.TabPages.Add(BuildExportPage());
-            tabs.TabPages.Add(BuildAiPage());
+            tabs.TabPages.Add(BuildSearchPage());
 
             var ok = new Button { Text = UiText.T("확인", "OK"), DialogResult = DialogResult.OK, Size = new Size(84, 26) };
             var cancel = new Button { Text = UiText.T("취소", "Cancel"), DialogResult = DialogResult.Cancel, Size = new Size(84, 26) };
@@ -245,7 +172,25 @@ namespace AIMarkdownPlusPlus.Infrastructure.Settings
             CancelButton = cancel;
 
             Fill(current);
+
+            _semantic.CheckedChanged += (sender, e) => ShowSemanticRows();
+            _clearKey.Click += (sender, e) => ClearEmbeddingKey();
+            _embeddingKey.TextChanged += (sender, e) =>
+            {
+                if (_embeddingKey.Text.Length > 0 && _keyCleared)
+                {
+                    _keyCleared = false;
+                    ShowKeyStatus();
+                }
+            };
+            _check.Click += async (sender, e) => await CheckConnectionAsync();
+            _embeddingModel.TextChanged += (sender, e) => ShowPullCommand();
+            _copyPull.Click += (sender, e) => CopyPullCommand();
+            _openSample.Click += (sender, e) => RequestSample();
+            ShowPullCommand();
+            _check.Visible = _probe != null;
             FormClosed += (sender, e) => CancelCheck();
+            ShowSemanticRows();
         }
 
         /// <summary>창의 값을 설정에 옮긴다. ISettingsStore.Update 안에서 부른다.</summary>
@@ -254,6 +199,7 @@ namespace AIMarkdownPlusPlus.Infrastructure.Settings
             settings.Theme = (ThemeMode)Math.Max(_theme.SelectedIndex, 0);
             settings.UiLanguage = LanguageCodes[Math.Max(_language.SelectedIndex, 0)];
             settings.SyncScroll = _syncScroll.Checked;
+            settings.ToolbarIcons = _toolbarIcons.Checked;
             settings.FileExtensions = _extensions.Text.Trim();
             settings.IncludeNewFiles = _includeNewFiles.Checked;
             settings.AllowRemoteImages = _remoteImages.Checked;
@@ -267,83 +213,66 @@ namespace AIMarkdownPlusPlus.Infrastructure.Settings
             settings.OpenPdfAfterExport = _openPdf.Checked;
             settings.OpenHtmlAfterExport = _openHtml.Checked;
 
-            settings.AiEnabled = _aiEnabled.Checked;
-            settings.AiProvider = SelectedProvider;
-            settings.ClaudeModel = _claudeModel.Text.Trim();
-            settings.OpenAiBaseUrl = _openAiBaseUrl.Text.Trim();
-            settings.OpenAiModel = _openAiModel.Text.Trim();
-            settings.ToolFileExtensions = string.IsNullOrWhiteSpace(_toolExtensions.Text)
-                ? PluginSettings.DefaultToolFileExtensions
-                : _toolExtensions.Text.Trim();
-            settings.ToolReadLines = (int)_toolReadLines.Value;
-            _claudeKey.ApplyTo(settings);
-            _openAiKey.ApplyTo(settings);
+            settings.SearchFileExtensions = string.IsNullOrWhiteSpace(_searchExtensions.Text)
+                ? PluginSettings.DefaultSearchFileExtensions
+                : _searchExtensions.Text.Trim();
+
+            settings.SemanticEnabled = _semantic.Checked;
+            settings.EmbeddingBaseUrl = string.IsNullOrWhiteSpace(_embeddingUrl.Text)
+                ? PluginSettings.DefaultEmbeddingBaseUrl
+                : _embeddingUrl.Text.Trim();
+            settings.EmbeddingModel = string.IsNullOrWhiteSpace(_embeddingModel.Text)
+                ? PluginSettings.DefaultEmbeddingModel
+                : _embeddingModel.Text.Trim();
+            settings.IndexMaxFileKb = (int)_maxFileKb.Value;
+
+            if (settings.ProtectedKeys == null) settings.ProtectedKeys = new Dictionary<string, string>();
+            string key = _embeddingKey.Text.Trim();
+            if (key.Length > 0) settings.ProtectedKeys[PluginSettings.EmbeddingKeyName] = SecretProtector.Protect(key);
+            else if (_keyCleared) settings.ProtectedKeys.Remove(PluginSettings.EmbeddingKeyName);
         }
 
-        private string SelectedProvider => _providerNames[Math.Max(_provider.SelectedIndex, 0)];
-
-        /// <summary>테스트용: 키 입력란에 값을 넣는다.</summary>
-        internal void TypeClaudeKey(string key)
+        /// <summary>테스트용: 뜻 검색 칸들.</summary>
+        internal bool SemanticChecked
         {
-            _claudeKey.Box.Text = key;
+            get { return _semantic.Checked; }
+            set { _semantic.Checked = value; }
         }
 
-        /// <summary>테스트용: [지우기]를 누른다.</summary>
-        internal void ClearClaudeKey()
+        internal string EmbeddingUrlText
         {
-            _claudeKey.ClearStored();
+            get { return _embeddingUrl.Text; }
+            set { _embeddingUrl.Text = value; }
         }
 
-        /// <summary>테스트용: 공급자를 고른다.</summary>
-        internal void SelectProvider(string name)
+        internal string EmbeddingModelText
         {
-            _provider.SelectedIndex = _providerNames.IndexOf(name);
+            get { return _embeddingModel.Text; }
+            set { _embeddingModel.Text = value; }
         }
 
-        /// <summary>테스트용: OpenAI 호환의 엔드포인트와 키를 적는다.</summary>
-        internal void TypeOpenAi(string baseUrl, string key)
+        internal IReadOnlyList<string> EmbeddingModelChoices => _embeddingModel.Items.Cast<string>().ToList();
+
+        internal void TypeEmbeddingKey(string key)
         {
-            _openAiBaseUrl.Text = baseUrl;
-            _openAiKey.Box.Text = key ?? "";
+            _embeddingKey.Text = key;
         }
 
-        /// <summary>테스트용: 모델 칸의 목록과 글.</summary>
-        internal IReadOnlyList<string> ModelChoices => CurrentModelBox.Items.Cast<string>().ToArray();
-
-        internal string ModelText => CurrentModelBox.Text;
-
-        /// <summary>테스트용: 한 번에 읽을 줄 수.</summary>
-        internal decimal ToolReadLinesValue
+        /// <summary>[지우기]. 저장된 키를 지우기로 한다(확인을 누르면 지운다).</summary>
+        internal void ClearEmbeddingKey()
         {
-            get { return _toolReadLines.Value; }
-            set { _toolReadLines.Value = value; }
+            _keyCleared = true;
+            _embeddingKey.Text = "";
+            ShowKeyStatus();
         }
 
-        /// <summary>테스트용: 고른 화면 언어("auto", "ko", "en").</summary>
-        internal string LanguageValue
-        {
-            get { return LanguageCodes[Math.Max(_language.SelectedIndex, 0)]; }
-            set { _language.SelectedIndex = Math.Max(Array.IndexOf(LanguageCodes, value), 0); }
-        }
-
-        /// <summary>테스트용: AI가 읽을 확장자 입력란.</summary>
-        internal string ToolExtensionsText
-        {
-            get { return _toolExtensions.Text; }
-            set { _toolExtensions.Text = value; }
-        }
+        internal string KeyStatus => _keyStatus.Text;
 
         internal string CheckStatus => _checkStatus.Text;
 
-        /// <summary>고른 공급자의 줄만 보이는가(테스트용).</summary>
-        internal bool IsOpenAiVisible => _openAiRowsShown;
+        internal bool SemanticRowsVisible => _semanticRows.All(control => control.Visible);
 
-        private ComboBox CurrentModelBox => SelectedProvider == PluginSettings.OpenAiProviderName ? _openAiModel : _claudeModel;
-
-        /// <summary>
-        /// [연결 확인]: 아직 저장하지 않은 값으로 모델 목록을 불러 본다. 성공하면 모델 칸의 목록을 채운다.
-        /// 적어 둔 모델은 지우지 않는다. 비어 있으면 첫 모델을 넣는다. Design Ref: workspace-chat §14.5, §14.6
-        /// </summary>
+        /// <summary>[연결 확인]. 목록을 채우고 결과를 보여 준다. 테스트도 이것을 직접 부른다.</summary>
         internal async Task CheckConnectionAsync()
         {
             if (_probe == null) return;
@@ -351,22 +280,18 @@ namespace AIMarkdownPlusPlus.Infrastructure.Settings
             CancelCheck();
             var cancellation = new CancellationTokenSource();
             _checkCancellation = cancellation;
-
-            string provider = SelectedProvider;
-            KeyField keyField = provider == PluginSettings.OpenAiProviderName ? _openAiKey : _claudeKey;
-            ComboBox models = CurrentModelBox;
-            var info = new AiConnectionInfo
+            var info = new EmbeddingConnectionInfo
             {
-                Provider = provider,
-                BaseUrl = _openAiBaseUrl.Text.Trim(),
-                TypedKey = keyField.Box.Text.Trim(),
-                StoredKey = keyField.EffectiveStored,
+                BaseUrl = _embeddingUrl.Text.Trim(),
+                Model = _embeddingModel.Text.Trim(),
+                TypedKey = _embeddingKey.Text.Trim(),
+                StoredKey = _keyCleared ? null : _storedKey,
             };
 
             _check.Enabled = false;
             ShowCheck(UiText.T("확인하는 중…", "Checking…"), null);
 
-            AiConnectionResult result;
+            EmbeddingConnectionResult result;
             try
             {
                 result = await _probe.CheckAsync(info, cancellation.Token);
@@ -374,11 +299,9 @@ namespace AIMarkdownPlusPlus.Infrastructure.Settings
             catch (Exception ex)
             {
                 Logger.Error("Connection check failed unexpectedly", ex);
-                result = new AiConnectionResult
+                result = new EmbeddingConnectionResult
                 {
-                    Message = UiText.T(
-                        "확인하지 못했습니다. 자세한 내용은 로그를 확인해 주세요.",
-                        "The check did not finish. See the log for details."),
+                    Message = UiText.T("확인하지 못했습니다. 자세한 내용은 로그를 확인해 주세요.", "The check did not finish. See the log for details."),
                 };
             }
 
@@ -388,11 +311,13 @@ namespace AIMarkdownPlusPlus.Infrastructure.Settings
             _check.Enabled = true;
             ShowCheck(result.Message, result.Ok);
 
-            if (!result.Ok) return;
-            string typed = models.Text;
-            models.Items.Clear();
-            foreach (string id in result.Models) models.Items.Add(id);
-            models.Text = typed.Length > 0 || result.Models.Count == 0 ? typed : result.Models[0];
+            if (result.Models != null && result.Models.Count > 0)
+            {
+                string typed = _embeddingModel.Text;
+                _embeddingModel.Items.Clear();
+                _embeddingModel.Items.AddRange(result.Models.Cast<object>().ToArray());
+                _embeddingModel.Text = typed;
+            }
         }
 
         private void ShowCheck(string message, bool? ok)
@@ -409,17 +334,80 @@ namespace AIMarkdownPlusPlus.Infrastructure.Settings
             _check.Enabled = true;
         }
 
-        /// <summary>고른 공급자의 줄만 보인다. 공급자를 바꾸면 앞의 확인 결과는 지운다.</summary>
-        private void ShowProviderRows()
+        private void ShowSemanticRows()
         {
-            string provider = SelectedProvider;
-            foreach (Control control in _claudeRows) control.Visible = provider == PluginSettings.ClaudeProviderName;
-            _openAiRowsShown = provider == PluginSettings.OpenAiProviderName;
-            foreach (Control control in _openAiRows) control.Visible = _openAiRowsShown;
-            bool known = provider == PluginSettings.ClaudeProviderName || provider == PluginSettings.OpenAiProviderName;
-            foreach (Control control in _checkRows) control.Visible = known && _probe != null;
-            CancelCheck();
-            ShowCheck("", null);
+            foreach (Control control in _semanticRows) control.Visible = _semantic.Checked;
+        }
+
+        private void ShowKeyStatus()
+        {
+            bool stored = _storedKey != null && !_keyCleared;
+            _keyStatus.Text = stored
+                ? UiText.T("저장됨 (바꾸려면 새 키를 입력하세요)", "Stored (type a new key to replace it)")
+                : UiText.T("저장된 키 없음 (Ollama는 키 없이 씁니다)", "No key stored (Ollama needs none)");
+            _clearKey.Enabled = stored;
+        }
+
+        /// <summary>테스트용: 고른 화면 언어("auto", "ko", "en").</summary>
+        internal string LanguageValue
+        {
+            get { return LanguageCodes[Math.Max(_language.SelectedIndex, 0)]; }
+            set { _language.SelectedIndex = Math.Max(Array.IndexOf(LanguageCodes, value), 0); }
+        }
+
+        /// <summary>받을 모델 이름을 따라가는 "ollama pull" 명령.</summary>
+        private void ShowPullCommand()
+        {
+            string model = _embeddingModel.Text.Trim();
+            _pullCommand.Text = "ollama pull " + (model.Length > 0 ? model : PluginSettings.DefaultEmbeddingModel);
+        }
+
+        private void CopyPullCommand()
+        {
+            try
+            {
+                Clipboard.SetText(_pullCommand.Text);
+                _copyPull.Text = UiText.T("복사됨", "Copied");
+            }
+            catch (System.Runtime.InteropServices.ExternalException)
+            {
+                // 다른 프로그램이 클립보드를 잡고 있다. 칸의 글을 직접 골라 복사하면 된다.
+                _pullCommand.Focus();
+                _pullCommand.SelectAll();
+            }
+        }
+
+        internal void OpenLink(string url)
+        {
+            try { _openLink(url); }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception || ex is InvalidOperationException)
+            {
+                _checkStatus.Text = UiText.T("브라우저를 열지 못했습니다: ", "Could not open the browser: ") + url;
+            }
+        }
+
+        /// <summary>설정은 확인처럼 저장하고 창을 닫는다. 예시는 창이 닫힌 뒤에 열어야 편집기에서 바로 보인다.</summary>
+        internal void RequestSample()
+        {
+            OpenSampleRequested = true;
+            DialogResult = DialogResult.OK;
+        }
+
+        /// <summary>테스트용: 모델 받기 명령.</summary>
+        internal string PullCommandText => _pullCommand.Text;
+
+        /// <summary>테스트용: 도구 모음 단추 칸.</summary>
+        internal bool ToolbarIconsChecked
+        {
+            get { return _toolbarIcons.Checked; }
+            set { _toolbarIcons.Checked = value; }
+        }
+
+        /// <summary>테스트용: 검색할 확장자 입력란.</summary>
+        internal string SearchExtensionsText
+        {
+            get { return _searchExtensions.Text; }
+            set { _searchExtensions.Text = value; }
         }
 
         /// <summary>테스트용: 창에 있는 모든 글. 저장된 키가 보이지 않는지 확인한다.</summary>
@@ -441,6 +429,7 @@ namespace AIMarkdownPlusPlus.Infrastructure.Settings
             _theme.SelectedIndex = (int)settings.Theme;
             _language.SelectedIndex = Math.Max(Array.IndexOf(LanguageCodes, settings.UiLanguage ?? UiText.Auto), 0);
             _syncScroll.Checked = settings.SyncScroll;
+            _toolbarIcons.Checked = settings.ToolbarIcons;
             _extensions.Text = settings.FileExtensions ?? "";
             _includeNewFiles.Checked = settings.IncludeNewFiles;
             _remoteImages.Checked = settings.AllowRemoteImages;
@@ -459,34 +448,19 @@ namespace AIMarkdownPlusPlus.Infrastructure.Settings
             _openPdf.Checked = settings.OpenPdfAfterExport;
             _openHtml.Checked = settings.OpenHtmlAfterExport;
 
-            _aiEnabled.Checked = settings.AiEnabled;
+            _searchExtensions.Text = string.IsNullOrWhiteSpace(settings.SearchFileExtensions)
+                ? PluginSettings.DefaultSearchFileExtensions
+                : settings.SearchFileExtensions;
 
-            _providerNames.Add("");
-            _provider.Items.Add(UiText.T("선택 안 함", "None"));
-            _providerNames.Add(PluginSettings.ClaudeProviderName);
-            _provider.Items.Add("Claude (Anthropic)");
-            _providerNames.Add(PluginSettings.OpenAiProviderName);
-            _provider.Items.Add(UiText.T("OpenAI 호환 (Ollama, LM Studio, OpenAI)", "OpenAI-compatible (Ollama, LM Studio, OpenAI)"));
-            string provider = settings.AiProvider ?? "";
-            if (!_providerNames.Contains(provider))
-            {
-                // 이 창이 모르는 값(설정 파일을 직접 고친 경우)도 지우지 않고 그대로 둔다.
-                _providerNames.Add(provider);
-                _provider.Items.Add(provider);
-            }
-            _provider.SelectedIndex = _providerNames.IndexOf(provider);
-
-            _claudeModel.Text = settings.ClaudeModel ?? "";
-            _openAiBaseUrl.Text = string.IsNullOrEmpty(settings.OpenAiBaseUrl) ? PluginSettings.DefaultOpenAiBaseUrl : settings.OpenAiBaseUrl;
-            _openAiModel.Text = settings.OpenAiModel ?? "";
-            _toolExtensions.Text = string.IsNullOrWhiteSpace(settings.ToolFileExtensions) ? PluginSettings.DefaultToolFileExtensions : settings.ToolFileExtensions;
-            int readLines = settings.ToolReadLines <= 0 ? PluginSettings.DefaultToolReadLines : settings.ToolReadLines;
-            _toolReadLines.Value = Math.Max(_toolReadLines.Minimum, Math.Min(_toolReadLines.Maximum, readLines));
-            _claudeKey.Load(settings);
-            _openAiKey.Load(settings);
-
-            _provider.SelectedIndexChanged += (sender, e) => ShowProviderRows();
-            ShowProviderRows();
+            _semantic.Checked = settings.SemanticEnabled;
+            _embeddingUrl.Text = settings.EmbeddingBaseUrl ?? PluginSettings.DefaultEmbeddingBaseUrl;
+            _embeddingModel.Text = settings.EmbeddingModel ?? PluginSettings.DefaultEmbeddingModel;
+            _maxFileKb.Value = Math.Max(_maxFileKb.Minimum, Math.Min(_maxFileKb.Maximum, settings.IndexMaxFileKb));
+            string stored;
+            _storedKey = settings.ProtectedKeys != null && settings.ProtectedKeys.TryGetValue(PluginSettings.EmbeddingKeyName, out stored) &&
+                         !string.IsNullOrEmpty(stored) ? stored : null;
+            _keyCleared = false;
+            ShowKeyStatus();
         }
 
         // ── 화면 구성 ────────────────────────────────────────────────────────
@@ -499,6 +473,10 @@ namespace AIMarkdownPlusPlus.Infrastructure.Settings
             AddRow(grid, null, NewHint(UiText.T(
                 "Notepad++를 다시 시작하면 적용됩니다 (메뉴 이름이 시작할 때 정해집니다).",
                 "Takes effect after you restart Notepad++ (menu names are set at startup).")));
+            AddRow(grid, null, _toolbarIcons);
+            AddRow(grid, null, NewHint(UiText.T(
+                "Notepad++를 다시 시작하면 적용됩니다.",
+                "Takes effect after you restart Notepad++.")));
             AddRow(grid, null, _syncScroll);
             AddRow(grid, UiText.T("미리보기할 확장자", "Extensions to preview"), _extensions);
             AddRow(grid, null, NewHint(UiText.T(
@@ -510,6 +488,10 @@ namespace AIMarkdownPlusPlus.Infrastructure.Settings
                 "켜면 문서의 http, https 이미지를 인터넷에서 받아 옵니다. 꺼 두면 외부로 나가는 요청이 없습니다.",
                 "When on, http and https images in the document are fetched from the internet. When off, nothing leaves this PC.")));
             AddRow(grid, UiText.T("사용자 CSS", "Custom CSS"), _customCss);
+            AddRow(grid, UiText.T("문법 예시", "Syntax examples"), _openSample);
+            AddRow(grid, null, NewHint(UiText.T(
+                "설정을 저장하고 창을 닫은 뒤, 예시 문서를 편집기와 미리보기에 엽니다. 메뉴와 도구 모음에서도 열 수 있습니다.",
+                "Saves the settings, closes this window, and opens the examples in the editor and the preview. The menu and the toolbar open them too.")));
             return NewPage(UiText.T("일반", "General"), grid);
         }
 
@@ -536,66 +518,88 @@ namespace AIMarkdownPlusPlus.Infrastructure.Settings
             return NewPage(UiText.T("내보내기", "Export"), grid);
         }
 
-        private TabPage BuildAiPage()
+        private TabPage BuildSearchPage()
         {
             TableLayoutPanel grid = NewGrid();
-            AddRow(grid, null, _aiEnabled);
+            AddRow(grid, UiText.T("검색할 확장자", "Extensions to search"), _searchExtensions);
             AddRow(grid, null, NewHint(UiText.T(
-                "켜면 채팅 패널과 작업 폴더 메뉴가 생깁니다.\r\n" +
-                "작업 폴더는 자주 바뀌므로 여기에 두지 않습니다. 플러그인 메뉴나 채팅 패널에서 지정합니다.",
-                "When on, the chat panel and the work folder menu commands appear.\r\n" +
-                "The work folder changes often, so it is not set here. Set it from the plugin menu or the chat panel.")));
-
-            AddRow(grid, UiText.T("AI 공급자", "AI provider"), _provider);
-
-            // Claude
-            AddRow(grid, UiText.T("API 키", "API key"), _claudeKey.Row, _claudeRows);
-            AddRow(grid, null, _claudeKey.Status, _claudeRows);
-            AddRow(grid, UiText.T("모델", "Model"), _claudeModel, _claudeRows);
+                "작업 폴더에서 찾을 파일입니다. 쉼표로 구분합니다.\r\n비우면 기본값(" + PluginSettings.DefaultSearchFileExtensions + ")을 씁니다.",
+                "The files to search in the work folder. Separate them with commas.\r\nLeave it empty to use the default (" + PluginSettings.DefaultSearchFileExtensions + ").")));
             AddRow(grid, null, NewHint(UiText.T(
-                "기본 " + PluginSettings.DefaultClaudeModel + ". [연결 확인]으로 목록을 불러 고를 수 있습니다.",
-                "Default: " + PluginSettings.DefaultClaudeModel + ". Use [Check connection] to load the list and pick one.")), _claudeRows);
+                "작업 폴더는 자주 바뀌므로 여기에 두지 않습니다. 플러그인 메뉴나 검색 패널에서 지정합니다.",
+                "The work folder changes often, so it is not set here. Set it from the plugin menu or the search panel.")));
 
-            // OpenAI 호환
-            AddRow(grid, UiText.T("엔드포인트", "Endpoint"), _openAiBaseUrl, _openAiRows);
+            AddRow(grid, null, _semantic);
             AddRow(grid, null, NewHint(UiText.T(
-                "/v1까지 적습니다. LM Studio는 :1234/v1, OpenAI는 https://api.openai.com/v1",
-                "Include /v1. LM Studio uses :1234/v1, OpenAI uses https://api.openai.com/v1")), _openAiRows);
-            AddRow(grid, UiText.T("API 키", "API key"), _openAiKey.Row, _openAiRows);
-            AddRow(grid, null, _openAiKey.Status, _openAiRows);
-            AddRow(grid, UiText.T("모델", "Model"), _openAiModel, _openAiRows);
-            AddRow(grid, null, NewHint(UiText.T(
-                "Ollama는 `ollama pull 모델이름`으로 먼저 받아 둡니다.",
-                "With Ollama, pull the model first: `ollama pull <model>`.")), _openAiRows);
+                "단어가 달라도 뜻이 가까운 문서를 찾습니다. 작업 폴더의 문서를 임베딩 서버(Ollama 등)로 보내 색인합니다.",
+                "Finds documents with a similar meaning even when the words differ. Documents in the work folder are sent to an embedding server (such as Ollama) to build an index.")));
 
-            _check.Click += async (sender, e) => await CheckConnectionAsync();
-            var checkRow = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0), WrapContents = false };
-            _check.Margin = new Padding(0, 0, 8, 0);
+            var key = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0) };
+            _embeddingKey.Margin = new Padding(0, 1, 6, 0);
+            _clearKey.Margin = new Padding(0);
+            key.Controls.Add(_embeddingKey);
+            key.Controls.Add(_clearKey);
+
+            var check = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0), FlowDirection = FlowDirection.TopDown };
             _checkStatus.Margin = new Padding(0, 6, 0, 0);
-            checkRow.Controls.Add(_check);
-            checkRow.Controls.Add(_checkStatus);
-            AddRow(grid, null, checkRow, _checkRows);
+            check.Controls.Add(_check);
+            check.Controls.Add(_checkStatus);
 
-            AddRow(grid, UiText.T("AI가 읽을 확장자", "Extensions the AI may read"), _toolExtensions);
+            AddRow(grid, UiText.T("Ollama 준비", "Setting up Ollama"), BuildOllamaGuide(), _semanticRows);
+            AddRow(grid, UiText.T("엔드포인트", "Endpoint"), _embeddingUrl, _semanticRows);
+            AddRow(grid, null, NewHint(UiText.T("OpenAI 호환 주소. Ollama는 " + PluginSettings.DefaultEmbeddingBaseUrl,
+                                                "An OpenAI-compatible address. For Ollama: " + PluginSettings.DefaultEmbeddingBaseUrl)), _semanticRows);
+            AddRow(grid, UiText.T("API 키", "API key"), key, _semanticRows);
+            AddRow(grid, null, _keyStatus, _semanticRows);
+            AddRow(grid, UiText.T("임베딩 모델", "Embedding model"), _embeddingModel, _semanticRows);
+            AddRow(grid, null, check, _semanticRows);
+            AddRow(grid, UiText.T("파일 크기 상한 (KB)", "Max file size (KB)"), _maxFileKb, _semanticRows);
             AddRow(grid, null, NewHint(UiText.T(
-                "작업 폴더에서 AI가 찾아보고 읽을 파일입니다. 쉼표로 구분합니다.\r\n비우면 기본값(" + PluginSettings.DefaultToolFileExtensions + ")을 씁니다.",
-                "The files the AI may search and read in the work folder. Separate them with commas.\r\nLeave it empty to use the default (" + PluginSettings.DefaultToolFileExtensions + ").")));
-            AddRow(grid, UiText.T("한 번에 읽을 줄 수", "Lines read at a time"), _toolReadLines);
-            AddRow(grid, null, NewHint(UiText.T(
-                "기본 " + PluginSettings.DefaultToolReadLines.ToString("N0") + "줄. 더 긴 파일은 AI가 이어서 읽습니다. 크게 하면 한 번에 보내는 내용이 늘어 요금도 늘어납니다.",
-                "Default: " + PluginSettings.DefaultToolReadLines.ToString("N0") + " lines. The AI reads longer files in further steps. A larger value sends more at once, which costs more.")));
+                "모델을 바꾸면 색인을 처음부터 다시 만들어야 합니다. 색인은 설정 폴더의 index 아래에 저장됩니다.",
+                "Changing the model means building the index again from scratch. The index is stored under index in the settings folder.")), _semanticRows);
+            return NewPage(UiText.T("검색", "Search"), grid);
+        }
 
-            AddRow(grid, null, NewHint(UiText.T(
-                "키는 이 PC의 Windows 계정으로 암호화해 저장하고 다시 보여주지 않습니다. 다른 PC에서는 다시 입력해야 합니다.\r\n" +
-                "질문과 붙인 내용은 고른 서버로 전송됩니다. localhost 서버는 이 PC 밖으로 나가지 않습니다.",
-                "Keys are encrypted with this PC's Windows account and never shown again. On another PC you have to type them again.\r\n" +
-                "Your questions and whatever you attach are sent to the server you chose. A localhost server never leaves this PC.")));
-            return NewPage("AI", grid);
+        /// <summary>이 PC에서 Ollama를 쓸 때의 순서: 내려받기 → 모델 받기 → [연결 확인].</summary>
+        private Control BuildOllamaGuide()
+        {
+            var guide = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0), FlowDirection = FlowDirection.TopDown, WrapContents = false };
+
+            guide.Controls.Add(NewLink(UiText.T("1. Ollama 내려받아 설치하기", "1. Download and install Ollama"), OllamaDownloadUrl));
+
+            guide.Controls.Add(GuideLine(NewHint(UiText.T(
+                "2. 명령 프롬프트(또는 PowerShell)에서 모델을 받습니다:",
+                "2. Pull the model in a command prompt (or PowerShell):"))));
+            var pull = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 2, 0, 0) };
+            _pullCommand.Margin = new Padding(0, 1, 6, 0);
+            _copyPull.Margin = new Padding(0);
+            pull.Controls.Add(_pullCommand);
+            pull.Controls.Add(_copyPull);
+            guide.Controls.Add(pull);
+            guide.Controls.Add(NewLink(UiText.T("다른 임베딩 모델 보기", "Other embedding models"), OllamaEmbeddingModelsUrl));
+
+            guide.Controls.Add(GuideLine(NewHint(UiText.T(
+                "3. 아래 [연결 확인]을 누릅니다. bge-m3는 약 1.2GB이고 한국어와 영어를 모두 잘 다룹니다.",
+                "3. Press [Check connection] below. bge-m3 is about 1.2GB and handles Korean and English well."))));
+            return guide;
+        }
+
+        private static Label GuideLine(Label hint)
+        {
+            hint.Margin = new Padding(0, 2, 0, 2);
+            return hint;
+        }
+
+        private LinkLabel NewLink(string text, string url)
+        {
+            var link = new LinkLabel { Text = text, AutoSize = true, Margin = new Padding(0, 2, 0, 4) };
+            link.LinkClicked += (sender, e) => OpenLink(url);
+            return link;
         }
 
         private static TabPage NewPage(string title, Control content)
         {
-            // 공급자마다 줄 수가 달라 넘치면 내려 볼 수 있게 한다.
+            // 줄이 많아 넘치면 내려 볼 수 있게 한다.
             var page = new TabPage(title) { Padding = new Padding(10), UseVisualStyleBackColor = true, AutoScroll = true };
             page.Controls.Add(content);
             return page;

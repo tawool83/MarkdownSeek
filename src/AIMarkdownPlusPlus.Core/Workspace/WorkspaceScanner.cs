@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
-using AIMarkdownPlusPlus.Core.Tasks;
 
 namespace AIMarkdownPlusPlus.Core.Workspace
 {
@@ -52,10 +51,10 @@ namespace AIMarkdownPlusPlus.Core.Workspace
 
         private const FileAttributes Excluded = FileAttributes.Hidden | FileAttributes.System;
 
-        /// <summary>기본 확장자(ToolFileTypes.Default)로 문서인지. 확장자로만 판단한다.</summary>
+        /// <summary>기본 확장자(SearchFileTypes.Default)로 문서인지. 확장자로만 판단한다.</summary>
         public static bool IsDocument(string fileName)
         {
-            return ToolFileTypes.DefaultTypes.Includes(fileName);
+            return SearchFileTypes.DefaultTypes.Includes(fileName);
         }
 
         /// <summary>
@@ -64,10 +63,10 @@ namespace AIMarkdownPlusPlus.Core.Workspace
         /// </summary>
         public static WorkspaceSummary Scan(
             string root, CancellationToken cancellation, int maxFiles = DefaultMaxFiles, TimeSpan? timeLimit = null,
-            ToolFileTypes types = null)
+            SearchFileTypes types = null)
         {
             // 문서로 세는 확장자는 AI가 읽을 확장자 설정과 같다. Design Ref: workspace-chat §15.1
-            ToolFileTypes documentTypes = types ?? ToolFileTypes.DefaultTypes;
+            SearchFileTypes documentTypes = types ?? SearchFileTypes.DefaultTypes;
             if (string.IsNullOrEmpty(root)) return WorkspaceSummary.Missing;
 
             TimeSpan limit = timeLimit ?? DefaultTimeLimit;
@@ -116,6 +115,93 @@ namespace AIMarkdownPlusPlus.Core.Workspace
             }
 
             return new WorkspaceSummary(true, files, documents, false, skipped);
+        }
+
+        /// <summary>
+        /// 검색할 파일의 목록. 세기(Scan)와 같은 제외 규칙을 쓴다. 시간 제한은 없고 파일 수만 제한한다.
+        /// 폴더가 없으면 빈 목록. 취소되면 OperationCanceledException. Design Ref: workspace-search §4
+        /// </summary>
+        public static List<WorkspaceFile> ListFiles(
+            string root, SearchFileTypes types, CancellationToken cancellation, int maxFiles = DefaultMaxFiles)
+        {
+            var result = new List<WorkspaceFile>();
+            if (string.IsNullOrEmpty(root)) return result;
+
+            string trimmedRoot = root.TrimEnd('\\', '/');
+            SearchFileTypes documentTypes = types ?? SearchFileTypes.DefaultTypes;
+            var pending = new Stack<KeyValuePair<string, string>>();
+            pending.Push(new KeyValuePair<string, string>(trimmedRoot, ""));
+
+            while (pending.Count > 0)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                KeyValuePair<string, string> directory = pending.Pop();
+                bool denied;
+                List<NativeEntry> entries = NativeFiles.List(directory.Key, out denied);
+                if (entries == null) continue;
+
+                foreach (NativeEntry entry in entries)
+                {
+                    if ((entry.Attributes & Excluded) != 0 || entry.IsLink) continue;
+
+                    string relative = directory.Value.Length == 0 ? entry.Name : directory.Value + "/" + entry.Name;
+                    if (entry.IsDirectory)
+                    {
+                        if (!entry.Name.StartsWith(".", StringComparison.Ordinal))
+                        {
+                            pending.Push(new KeyValuePair<string, string>(directory.Key + "\\" + entry.Name, relative));
+                        }
+                        continue;
+                    }
+
+                    if (!documentTypes.Includes(entry.Name)) continue;
+                    if (result.Count >= maxFiles) return result;
+                    result.Add(new WorkspaceFile(relative, directory.Key + "\\" + entry.Name, entry.Size, entry.LastWriteUtc));
+                }
+            }
+
+            return result;
+        }
+    }
+
+    /// <summary>작업 폴더 안의 문서 파일 하나. 크기와 수정 시각은 목록을 만들 때의 값이다.</summary>
+    public sealed class WorkspaceFile
+    {
+        public WorkspaceFile(string relativePath, string fullPath, long size, DateTime lastWriteUtc)
+        {
+            RelativePath = relativePath;
+            FullPath = fullPath;
+            Size = size;
+            LastWriteUtc = lastWriteUtc;
+        }
+
+        /// <summary>작업 폴더 기준의 상대 경로. 구분자는 "/"다.</summary>
+        public string RelativePath { get; }
+
+        public string FullPath { get; }
+
+        public long Size { get; }
+
+        public DateTime LastWriteUtc { get; }
+
+        /// <summary>파일 이름(확장자 포함).</summary>
+        public string Name
+        {
+            get
+            {
+                int slash = RelativePath.LastIndexOf('/');
+                return slash < 0 ? RelativePath : RelativePath.Substring(slash + 1);
+            }
+        }
+
+        /// <summary>파일이 든 폴더의 상대 경로. 루트면 빈 문자열. 끝에 "/"가 붙는다.</summary>
+        public string Folder
+        {
+            get
+            {
+                int slash = RelativePath.LastIndexOf('/');
+                return slash < 0 ? "" : RelativePath.Substring(0, slash + 1);
+            }
         }
     }
 }

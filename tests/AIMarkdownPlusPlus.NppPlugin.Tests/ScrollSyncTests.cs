@@ -196,6 +196,7 @@ namespace AIMarkdownPlusPlus.NppPlugin.Tests
         {
             public string ShowSaveFile(string defaultFileName, string initialDirectory, string filter) { return null; }
             public string ShowFolderPicker(string description, string initialDirectory) { return null; }
+            public int Choose(string message, string[] buttons) { return -1; }
             public bool Confirm(string message) { return false; }
             public void ShowInfo(string message) { }
             public void ShowError(string message) { }

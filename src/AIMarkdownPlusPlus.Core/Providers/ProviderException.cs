@@ -15,13 +15,10 @@ namespace AIMarkdownPlusPlus.Core.Providers
         Timeout,
         Server,
         Protocol,
-
-        /// <summary>모델이 도구 호출을 받지 않는다(Ollama: "... does not support tools"). 도구 없이 다시 물을 수 있다.</summary>
-        ToolsUnsupported,
     }
 
     /// <summary>
-    /// 공급자 호출의 실패. Design Ref: workspace-chat §14.4 오류 분류
+    /// AI 서버(임베딩) 호출의 실패. Design Ref: workspace-search §12
     ///
     /// Message에는 종류와 상태만 넣는다. 서버가 준 글(ServerMessage)에는 요청 내용이 섞여 올 수 있으므로
     /// 따로 두고, 로그에는 남기지 않는다.

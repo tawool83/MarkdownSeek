@@ -26,7 +26,7 @@ namespace AIMarkdownPlusPlus.Infrastructure.Docking
         private readonly Func<object> _initPayload;
         private WebViewHost _webHost;
 
-        /// <param name="name">로그에 붙일 패널 이름. "viewer", "chat".</param>
+        /// <param name="name">로그에 붙일 패널 이름. "viewer", "search".</param>
         /// <param name="form">패널의 폼. 처음 열 때 부른다.</param>
         /// <param name="initPayload">app.init의 payload.</param>
         public PanelHost(
