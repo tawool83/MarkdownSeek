@@ -355,7 +355,7 @@ namespace AIMarkdownPlusPlus.NppPlugin.Tests
     /// <summary>작업 폴더 지정 흐름. Design Ref: workspace-chat §4.5, §8.2의 22~24</summary>
     public sealed class WorkspaceControllerTests : TempFolderTests
     {
-        private sealed class FakeHost : INppHost
+        internal sealed class FakeHost : INppHost
         {
             public DocumentInfo Document = new DocumentInfo("1", "new 1");
             public string ConfigDirectory => @"C:\config";
@@ -372,7 +372,7 @@ namespace AIMarkdownPlusPlus.NppPlugin.Tests
             public bool OpenNewDocument(string text, string language) { NewDocuments.Add(language + ":" + text); return true; }
         }
 
-        private sealed class FakeEditor : IEditorGateway
+        internal sealed class FakeEditor : IEditorGateway
         {
             public string GetText() { return ""; }
             public long GetTextLength() { return 0; }
@@ -386,7 +386,7 @@ namespace AIMarkdownPlusPlus.NppPlugin.Tests
             public bool InsertText(string text, bool replaceSelection) { return true; }
         }
 
-        private sealed class FakeWeb : IWebBridge
+        internal sealed class FakeWeb : IWebBridge
         {
             private readonly List<string> _events;
             public readonly List<KeyValuePair<string, JObject>> Posts = new List<KeyValuePair<string, JObject>>();
@@ -406,19 +406,19 @@ namespace AIMarkdownPlusPlus.NppPlugin.Tests
             public int Count(string type) { return Posts.Count(post => post.Key == type); }
         }
 
-        private sealed class FakePage : IWebPage
+        internal sealed class FakePage : IWebPage
         {
             public Task<string> EvaluateAsync(string expression) { return Task.FromResult("null"); }
             public Task<bool> PrintToPdfAsync(string path, PdfPrintOptions options) { return Task.FromResult(false); }
         }
 
-        private sealed class FakeClipboard : IClipboardService
+        internal sealed class FakeClipboard : IClipboardService
         {
             public void SetText(string text) { }
             public void SetHtml(string cfHtml, string plainText) { }
         }
 
-        private sealed class FakeDialogs : IDialogService
+        internal sealed class FakeDialogs : IDialogService
         {
             public string FolderToPick;
             public string AskedInitialDirectory;
@@ -445,7 +445,7 @@ namespace AIMarkdownPlusPlus.NppPlugin.Tests
             public void ShowError(string message) { Errors.Add(message); }
         }
 
-        private sealed class FakeUi : IUiDispatcher
+        internal sealed class FakeUi : IUiDispatcher
         {
             private sealed class Timer : IUiTimer
             {
@@ -458,7 +458,7 @@ namespace AIMarkdownPlusPlus.NppPlugin.Tests
             public IUiTimer CreateTimer() { return new Timer(); }
         }
 
-        private sealed class FakeFolderPanel : IFolderPanel
+        internal sealed class FakeFolderPanel : IFolderPanel
         {
             private readonly List<string> _events;
             public bool Result = true;

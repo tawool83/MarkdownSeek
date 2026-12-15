@@ -1,4 +1,6 @@
 using System;
+using AIMarkdownPlusPlus.Core.Search;
+using AIMarkdownPlusPlus.Infrastructure.Abstractions;
 using AIMarkdownPlusPlus.Infrastructure.Hosting;
 using AIMarkdownPlusPlus.Infrastructure.Modules;
 using AIMarkdownPlusPlus.Infrastructure.Settings;
@@ -9,12 +11,13 @@ namespace AIMarkdownPlusPlus.Search
     /// <summary>
     /// 검색 모듈. 검색 패널(search.html)의 주인이다. Design Ref: workspace-search §3, §10
     ///
-    /// 작업 폴더의 흐름은 WorkspaceController가 맡는다. 여기서는 웹 메시지를 잇는다.
+    /// 작업 폴더의 흐름은 WorkspaceController, 검색은 SearchController가 맡는다. 여기서는 웹 메시지를 잇는다.
     /// </summary>
     public sealed class SearchModule : IFeatureModule
     {
         private ModuleContext _context;
         private WorkspaceController _workspace;
+        private SearchController _search;
 
         public string Name => "search";
 
@@ -25,6 +28,8 @@ namespace AIMarkdownPlusPlus.Search
         {
             _context = context;
             _workspace = new WorkspaceController(context);
+            _search = new SearchController(context, () => _workspace.Current, new TextCache());
+            _workspace.Changed += workspace => _search.Reset();
 
             // 웹에서 오는 메시지는 경로를 싣지 않는다. 폴더는 호스트의 선택 창으로만 정한다. Design Ref: workspace-chat §7
             context.Web.On("search.rendered", OnRendered);
@@ -32,6 +37,14 @@ namespace AIMarkdownPlusPlus.Search
             context.Web.On("search.pickWorkspace", payload => context.Ui.Post(() => _workspace.Pick()));
             context.Web.On("search.revealWorkspace", payload => _workspace.Reveal());
             context.Web.On("search.openSettings", payload => context.Ui.Post(() => context.App.OpenSettings()));
+            context.Web.On("search.query", payload => _search.Query((string)payload["text"] ?? "", (int?)payload["id"] ?? 0));
+            // 파일을 여는 것은 Notepad++의 탭과 초점을 바꾼다. 메시지 처리기가 끝난 뒤에 한다.
+            context.Web.On("search.open", payload =>
+            {
+                string path = (string)payload["path"];
+                int line = (int?)payload["line"] ?? 0;
+                context.Ui.Post(() => _search.Open(path, line));
+            });
         }
 
         public void Execute(string commandKey)
@@ -53,6 +66,13 @@ namespace AIMarkdownPlusPlus.Search
 
         public void OnNotification(NppNotification notification)
         {
+            if (notification.Kind == NppNotificationKind.FileSaved || notification.Kind == NppNotificationKind.FileRenamed)
+            {
+                // 저장한 것은 지금 문서다. 감시보다 먼저 캐시를 비운다.
+                DocumentInfo document = _context.Host.GetCurrentDocument();
+                if (!document.IsUntitled) _search.InvalidateFile(document.FullPath);
+                if (notification.Kind == NppNotificationKind.FileRenamed) _search.InvalidateFiles();
+            }
         }
 
         public void OnPanelVisibilityChanged(bool visible)
@@ -70,11 +90,13 @@ namespace AIMarkdownPlusPlus.Search
 
         public void OnSettingsChanged(PluginSettings settings)
         {
+            _search.InvalidateFiles();
             _workspace.OnSettingsChanged(settings);
         }
 
         public void Shutdown()
         {
+            if (_search != null) _search.Shutdown();
             if (_workspace != null) _workspace.Shutdown();
         }
 

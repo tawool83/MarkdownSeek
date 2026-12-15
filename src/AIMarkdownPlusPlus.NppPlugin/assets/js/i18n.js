@@ -26,6 +26,11 @@ const EN = {
   '작업 폴더에서 찾기': 'Search the work folder',
   '검색어': 'Search words',
   '찾을 낱말을 입력하세요.': 'Type the words to look for.',
+  '결과 {0}개': '{0} results',
+  '결과가 없습니다.': 'No results.',
+  '단어': 'words',
+  '뜻': 'meaning',
+  '단어 · 뜻': 'words · meaning',
 
   // 코드 블록의 버튼 (미리보기)
   '복사': 'Copy',

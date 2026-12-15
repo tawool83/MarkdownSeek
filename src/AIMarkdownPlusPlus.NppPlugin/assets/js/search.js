@@ -10,13 +10,16 @@ const queryRow = document.getElementById('query-row');
 const query = document.getElementById('query');
 const empty = document.getElementById('empty');
 const resultList = document.getElementById('result-list');
+const summary = document.getElementById('summary');
 
 /** 글자를 칠 때마다 보내지 않고 잠깐 멈췄을 때 보낸다. */
-const QUERY_DELAY_MS = 200;
+const QUERY_DELAY_MS = 250;
 
 let lastWorkspace = {};
 let queryTimer = 0;
 let querySeq = 0;
+// 지금 화면에 있는 결과의 검색 번호. 늦게 온 앞 검색의 결과는 버린다.
+let shownId = 0;
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -84,16 +87,102 @@ function refreshEmpty() {
   empty.hidden = empty.textContent === '' || resultList.children.length > 0;
 }
 
+function clearResults() {
+  resultList.textContent = '';
+  summary.textContent = '';
+  summary.hidden = true;
+}
+
 function sendQuery() {
   queryTimer = 0;
   querySeq += 1;
   const text = query.value.trim();
-  resultList.textContent = '';
   if (text === '') {
+    shownId = querySeq;
+    clearResults();
     refreshEmpty();
     return;
   }
   post('search.query', { text, id: querySeq });
+}
+
+/** 글에 강조(<mark>)를 넣는다. marks는 [시작, 길이]의 목록이다. innerHTML을 쓰지 않는다. */
+function marked(className, text, marks) {
+  const node = element('span', className);
+  let at = 0;
+  for (const [start, length] of marks || []) {
+    if (start < at || start >= text.length) continue;
+    if (start > at) node.append(text.slice(at, start));
+    node.append(element('mark', null, text.slice(start, start + length)));
+    at = start + length;
+  }
+  if (at < text.length) node.append(text.slice(at));
+  return node;
+}
+
+function kindText(kinds) {
+  const keyword = kinds.includes('keyword');
+  const semantic = kinds.includes('semantic');
+  if (keyword && semantic) return t('단어 · 뜻');
+  return semantic ? t('뜻') : t('단어');
+}
+
+/** 누르면 열 수 있는 줄. 키보드로도 고를 수 있게 tabindex를 둔다. */
+function openable(node, path, line) {
+  node.tabIndex = 0;
+  node.dataset.path = path;
+  node.dataset.line = String(line || 0);
+  node.classList.add('openable');
+  return node;
+}
+
+function renderItem(item) {
+  const li = element('li', 'result');
+  li.dataset.kinds = item.kinds.join(' ');
+
+  const firstLine = item.lines.length > 0 ? item.lines[0].line : (item.excerpt ? item.excerpt.line : 0);
+  const head = openable(element('div', 'result-head'), item.path, firstLine);
+  head.append(element('span', 'result-name', item.name), element('span', 'result-kind', kindText(item.kinds)));
+  head.title = item.path;
+  li.append(head);
+  if (item.folder) li.append(element('div', 'result-folder', item.folder));
+
+  for (const line of item.lines) {
+    const row = openable(element('div', 'result-line'), item.path, line.line);
+    row.append(element('span', 'line-number', String(line.line)), marked('line-text', line.text, line.marks));
+    li.append(row);
+  }
+
+  if (item.excerpt) {
+    const row = openable(element('div', 'result-line excerpt'), item.path, item.excerpt.line);
+    if (item.heading) row.append(element('span', 'excerpt-heading', item.heading + ' — '));
+    row.append(marked('line-text', item.excerpt.text, item.excerpt.marks));
+    li.append(row);
+  }
+  return li;
+}
+
+function renderResults(payload) {
+  resultList.textContent = '';
+  for (const item of payload.items || []) resultList.append(renderItem(item));
+
+  const count = payload.total || 0;
+  summary.textContent = count > 0 ? t('결과 {0}개', count) : '';
+  if (payload.note) summary.textContent += (summary.textContent ? ' · ' : '') + payload.note;
+  summary.hidden = summary.textContent === '';
+
+  if (query.value.trim() !== '') {
+    empty.textContent = count === 0 ? t('결과가 없습니다.') : '';
+  }
+  refreshEmpty();
+}
+
+function openTarget(node) {
+  post('search.open', { path: node.dataset.path, line: Number(node.dataset.line || 0) });
+}
+
+function openables() {
+  return Array.from(resultList.querySelectorAll('.openable'));
 }
 
 query.addEventListener('input', () => {
@@ -106,6 +195,47 @@ query.addEventListener('keydown', (event) => {
     event.preventDefault();
     query.value = '';
     sendQuery();
+  } else if (event.key === 'ArrowDown') {
+    const first = openables()[0];
+    if (first) {
+      event.preventDefault();
+      first.focus();
+    }
+  } else if (event.key === 'Enter') {
+    // 기다리지 않고 바로 찾는다. 이미 결과가 있으면 첫 결과를 연다.
+    event.preventDefault();
+    if (queryTimer) {
+      clearTimeout(queryTimer);
+      sendQuery();
+    } else if (openables()[0]) {
+      openTarget(openables()[0]);
+    }
+  }
+});
+
+resultList.addEventListener('click', (event) => {
+  const target = event.target.closest('.openable');
+  if (target) openTarget(target);
+});
+
+resultList.addEventListener('keydown', (event) => {
+  const target = event.target.closest('.openable');
+  if (!target) return;
+  const all = openables();
+  const index = all.indexOf(target);
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    openTarget(target);
+  } else if (event.key === 'ArrowDown' && index + 1 < all.length) {
+    event.preventDefault();
+    all[index + 1].focus();
+  } else if (event.key === 'ArrowUp') {
+    event.preventDefault();
+    if (index > 0) all[index - 1].focus();
+    else query.focus();
+  } else if (event.key === 'Escape') {
+    event.preventDefault();
+    query.focus();
   }
 });
 
@@ -118,6 +248,14 @@ function report() {
     results: resultList.children.length,
   });
 }
+
+on('search.results', (payload) => {
+  // 앞 검색의 늦은 결과는 버린다. 같은 검색의 합친 결과(merged)는 받는다.
+  if (payload.id < querySeq || payload.id < shownId) return;
+  shownId = payload.id;
+  renderResults(payload);
+  report();
+});
 
 on('search.workspace', (payload) => {
   lastWorkspace = payload;
