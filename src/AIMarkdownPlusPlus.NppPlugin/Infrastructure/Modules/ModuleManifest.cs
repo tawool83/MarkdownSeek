@@ -11,21 +11,17 @@ namespace AIMarkdownPlusPlus.Infrastructure.Modules
     /// </summary>
     public sealed class ModuleManifest
     {
-        public ModuleManifest(string name, bool requiresAi, PanelSpec panel, params MenuCommandSpec[] commands)
+        public ModuleManifest(string name, PanelSpec panel, params MenuCommandSpec[] commands)
         {
             if (string.IsNullOrEmpty(name)) throw new ArgumentException("모듈 이름이 비어 있습니다.", nameof(name));
 
             Name = name;
-            RequiresAi = requiresAi;
             Panel = panel;
             Commands = commands ?? new MenuCommandSpec[0];
         }
 
-        /// <summary>모듈 이름이자 메시지 type의 접두어. "viewer", "chat".</summary>
+        /// <summary>모듈 이름이자 메시지 type의 접두어. "viewer", "search".</summary>
         public string Name { get; }
-
-        /// <summary>true면 "AI 기능 사용"이 꺼져 있을 때 이 모듈의 패널과 명령이 없다.</summary>
-        public bool RequiresAi { get; }
 
         /// <summary>패널이 없으면 null.</summary>
         public PanelSpec Panel { get; }

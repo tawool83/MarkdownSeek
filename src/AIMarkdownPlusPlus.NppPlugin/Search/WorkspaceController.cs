@@ -1,7 +1,6 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using AIMarkdownPlusPlus.Core.Tasks;
 using AIMarkdownPlusPlus.Core.Workspace;
 using AIMarkdownPlusPlus.Infrastructure.Abstractions;
 using AIMarkdownPlusPlus.Infrastructure.Hosting;
@@ -9,12 +8,12 @@ using AIMarkdownPlusPlus.Infrastructure.Modules;
 using AIMarkdownPlusPlus.Infrastructure.Settings;
 using AIMarkdownPlusPlus.Infrastructure.Localization;
 
-namespace AIMarkdownPlusPlus.Chat
+namespace AIMarkdownPlusPlus.Search
 {
     /// <summary>
     /// 작업 폴더의 상태와 지정 흐름. Design Ref: workspace-chat §4.5 작업 폴더 지정
     ///
-    /// 지정 순서: 경로 검사 → 파일 세기 → (너무 크면 확인) → 설정 저장 → 폴더 창 열기 → 채팅 패널에 알림.
+    /// 지정 순서: 경로 검사 → 파일 세기 → (너무 크면 확인) → 설정 저장 → 폴더 창 열기 → 검색 패널에 알림.
     /// 경로 검사는 Core의 WorkspacePath에 맡긴다. 폴더가 같은지는 WorkspacePath가 다듬은 Root끼리만 비교한다
     /// (사용자가 적은 글자 그대로를 비교하면 끝의 '\' 하나로도 다른 폴더가 된다).
     /// 모든 멤버는 UI 스레드에서 부른다. 파일 세기만 다른 스레드에서 돌고 결과는 UI 스레드로 돌아온다.
@@ -41,7 +40,7 @@ namespace AIMarkdownPlusPlus.Chat
         // 지정하려고 세는 중인 폴더. 아직 저장하지 않았다. 이 동안 Refresh가 세기를 취소하면 지정이 사라진다.
         private WorkspacePath _pendingChoice;
 
-        // 채팅 패널이 닫혀 있어 보내지 못한 안내. 패널이 준비되면 보낸다.
+        // 검색 패널이 닫혀 있어 보내지 못한 안내. 패널이 준비되면 보낸다.
         private string _pendingNotice;
 
         /// <param name="background">파일 세기를 돌릴 곳. 기본값은 스레드 풀이다. 테스트는 바로 실행하는 것을 준다.</param>
@@ -53,10 +52,10 @@ namespace AIMarkdownPlusPlus.Chat
         {
             _context = context ?? throw new ArgumentNullException(nameof(context));
             _background = background ?? (action => Task.Run(action));
-            // 문서 수는 AI가 읽을 확장자 설정으로 센다.
+            // 문서 수는 검색할 확장자 설정으로 센다.
             _scan = scan ?? ((root, cancellation) => WorkspaceScanner.Scan(
-                root, cancellation, types: ToolFileTypes.Parse(_context.Settings.Current.ToolFileExtensions)));
-            _documentTypes = context.Settings.Current.ToolFileExtensions;
+                root, cancellation, types: SearchFileTypes.Parse(_context.Settings.Current.SearchFileExtensions)));
+            _documentTypes = context.Settings.Current.SearchFileExtensions;
 
             Load(context.Settings.Current.WorkFolder);
         }
@@ -64,12 +63,12 @@ namespace AIMarkdownPlusPlus.Chat
         /// <summary>지금의 작업 폴더. 지정하지 않았거나 쓸 수 없는 값이면 null.</summary>
         public WorkspacePath Current => _workspace;
 
-        /// <summary>작업 폴더가 바뀌었다(지정, 설정 창). 대화 기록을 그 폴더의 것으로 바꾼다. 값은 Current와 같다.</summary>
+        /// <summary>작업 폴더가 바뀌었다(지정, 설정 창). 검색과 색인이 그 폴더로 바뀐다. 값은 Current와 같다.</summary>
         public event Action<WorkspacePath> Changed;
 
         /// <summary>
-        /// 폴더가 지금 있는지 확인하고 파일을 다시 센 뒤 채팅 패널에 알린다.
-        /// 채팅 패널이 준비됐을 때와 다시 보일 때 부른다. 폴더 창은 건드리지 않는다
+        /// 폴더가 지금 있는지 확인하고 파일을 다시 센 뒤 검색 패널에 알린다.
+        /// 검색 패널이 준비됐을 때와 다시 보일 때 부른다. 폴더 창은 건드리지 않는다
         /// (시작할 때의 폴더 창은 Notepad++가 스스로 되돌린다).
         /// </summary>
         public void Refresh()
@@ -102,14 +101,14 @@ namespace AIMarkdownPlusPlus.Chat
             });
         }
 
-        /// <summary>폴더 선택 창을 띄워 작업 폴더를 정한다. 메뉴와 채팅 패널의 버튼이 부른다.</summary>
+        /// <summary>폴더 선택 창을 띄워 작업 폴더를 정한다. 메뉴와 검색 패널의 버튼이 부른다.</summary>
         public void Pick()
         {
             string initial = _workspace != null && _workspace.Exists()
                 ? _workspace.Root
                 : _context.Host.GetCurrentDocument().Directory;
 
-            string chosen = _context.Dialogs.ShowFolderPicker(UiText.T("AI 채팅이 다룰 작업 폴더를 고르세요.", "Choose the work folder for AI chat."), initial);
+            string chosen = _context.Dialogs.ShowFolderPicker(UiText.T("검색할 작업 폴더를 고르세요.", "Choose the work folder to search."), initial);
             if (chosen == null) return;
 
             Choose(chosen);
@@ -142,22 +141,21 @@ namespace AIMarkdownPlusPlus.Chat
             if (IsCurrent(folder))
             {
                 // 같은 폴더라도 문서로 세는 확장자가 바뀌었으면 다시 센다.
-                if (!string.Equals(_documentTypes, settings.ToolFileExtensions, StringComparison.Ordinal))
+                if (!string.Equals(_documentTypes, settings.SearchFileExtensions, StringComparison.Ordinal))
                 {
-                    _documentTypes = settings.ToolFileExtensions;
+                    _documentTypes = settings.SearchFileExtensions;
                     if (_workspace != null) Refresh();
                 }
                 return;
             }
-            _documentTypes = settings.ToolFileExtensions;
+            _documentTypes = settings.SearchFileExtensions;
 
             bool hadWorkspace = _workspace != null;
             Load(folder);
             Logger.Info("Work folder changed in settings: " + (folder.Length == 0 ? "(none)" : folder));
             RaiseChanged();
 
-            // AI가 꺼져 있으면 값만 따라가고 폴더 창은 건드리지 않는다.
-            if (_workspace == null || !settings.AiEnabled || !_workspace.Exists())
+            if (_workspace == null || !_workspace.Exists())
             {
                 PostState();
                 return;
@@ -334,7 +332,7 @@ namespace AIMarkdownPlusPlus.Chat
             if (cancellation != null) cancellation.Cancel();
         }
 
-        /// <summary>채팅 패널에 작업 폴더 상태를 보낸다. 패널이 열려 있지 않으면 보내지 않는다(열릴 때 Refresh가 보낸다).</summary>
+        /// <summary>검색 패널에 작업 폴더 상태를 보낸다. 패널이 열려 있지 않으면 보내지 않는다(열릴 때 Refresh가 보낸다).</summary>
         private void PostState()
         {
             if (!_context.Web.IsReady) return;
@@ -357,7 +355,7 @@ namespace AIMarkdownPlusPlus.Chat
             }
 
             bool counted = state == "ok" && !_scanning && _summary != null;
-            _context.Web.Post("chat.workspace", new
+            _context.Web.Post("search.workspace", new
             {
                 state,
                 name,
@@ -396,7 +394,7 @@ namespace AIMarkdownPlusPlus.Chat
             }
 
             _pendingNotice = null;
-            _context.Web.Post("chat.notice", new { kind = "info", text });
+            _context.Web.Post("search.notice", new { kind = "info", text });
         }
 
         private void FlushNotice()
@@ -405,7 +403,7 @@ namespace AIMarkdownPlusPlus.Chat
 
             string text = _pendingNotice;
             _pendingNotice = null;
-            _context.Web.Post("chat.notice", new { kind = "info", text });
+            _context.Web.Post("search.notice", new { kind = "info", text });
         }
 
         private static string Describe(WorkspaceSummary summary)

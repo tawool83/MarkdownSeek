@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
-using AIMarkdownPlusPlus.Core.Tasks;
 
 namespace AIMarkdownPlusPlus.Core.Workspace
 {
@@ -52,10 +51,10 @@ namespace AIMarkdownPlusPlus.Core.Workspace
 
         private const FileAttributes Excluded = FileAttributes.Hidden | FileAttributes.System;
 
-        /// <summary>기본 확장자(ToolFileTypes.Default)로 문서인지. 확장자로만 판단한다.</summary>
+        /// <summary>기본 확장자(SearchFileTypes.Default)로 문서인지. 확장자로만 판단한다.</summary>
         public static bool IsDocument(string fileName)
         {
-            return ToolFileTypes.DefaultTypes.Includes(fileName);
+            return SearchFileTypes.DefaultTypes.Includes(fileName);
         }
 
         /// <summary>
@@ -64,10 +63,10 @@ namespace AIMarkdownPlusPlus.Core.Workspace
         /// </summary>
         public static WorkspaceSummary Scan(
             string root, CancellationToken cancellation, int maxFiles = DefaultMaxFiles, TimeSpan? timeLimit = null,
-            ToolFileTypes types = null)
+            SearchFileTypes types = null)
         {
             // 문서로 세는 확장자는 AI가 읽을 확장자 설정과 같다. Design Ref: workspace-chat §15.1
-            ToolFileTypes documentTypes = types ?? ToolFileTypes.DefaultTypes;
+            SearchFileTypes documentTypes = types ?? SearchFileTypes.DefaultTypes;
             if (string.IsNullOrEmpty(root)) return WorkspaceSummary.Missing;
 
             TimeSpan limit = timeLimit ?? DefaultTimeLimit;

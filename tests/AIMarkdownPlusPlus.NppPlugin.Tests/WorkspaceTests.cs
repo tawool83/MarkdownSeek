@@ -6,12 +6,12 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using AIMarkdownPlusPlus.Chat;
 using AIMarkdownPlusPlus.Core.Workspace;
 using AIMarkdownPlusPlus.Infrastructure.Abstractions;
 using AIMarkdownPlusPlus.Infrastructure.Modules;
 using AIMarkdownPlusPlus.Infrastructure.NppAdapters;
 using AIMarkdownPlusPlus.Infrastructure.Settings;
+using AIMarkdownPlusPlus.Search;
 using Newtonsoft.Json.Linq;
 using Xunit;
 
@@ -348,7 +348,7 @@ namespace AIMarkdownPlusPlus.NppPlugin.Tests
             MakeFile(root, "c.csv");
 
             Assert.Equal(2, WorkspaceScanner.Scan(root, CancellationToken.None).DocumentCount);
-            Assert.Equal(1, WorkspaceScanner.Scan(root, CancellationToken.None, types: AIMarkdownPlusPlus.Core.Tasks.ToolFileTypes.Parse("csv")).DocumentCount);
+            Assert.Equal(1, WorkspaceScanner.Scan(root, CancellationToken.None, types: SearchFileTypes.Parse("csv")).DocumentCount);
         }
     }
 
@@ -509,17 +509,17 @@ namespace AIMarkdownPlusPlus.NppPlugin.Tests
         }
 
         [Fact]
-        public void Picking_a_folder_saves_it_then_opens_the_folder_panel_then_tells_the_chat_panel()
+        public void Picking_a_folder_saves_it_then_opens_the_folder_panel_then_tells_the_search_panel()
         {
             _dialogs.FolderToPick = _folder;
 
             NewController().Pick();
 
-            Assert.Equal(new[] { "save", "open", "post:chat.workspace" }, _events);
+            Assert.Equal(new[] { "save", "open", "post:search.workspace" }, _events);
             Assert.Equal(_folder, _settings.Current.WorkFolder);
             Assert.Equal(new[] { _folder }, _folderPanel.Opened);
 
-            JObject state = _web.Last("chat.workspace");
+            JObject state = _web.Last("search.workspace");
             Assert.Equal("ok", (string)state["state"]);
             Assert.Equal("notes", (string)state["name"]);
             Assert.Equal(_folder, (string)state["path"]);
@@ -530,15 +530,15 @@ namespace AIMarkdownPlusPlus.NppPlugin.Tests
         }
 
         [Fact]
-        public void Changing_the_AI_extensions_counts_the_documents_again()
+        public void Changing_the_search_extensions_counts_the_documents_again()
         {
             _dialogs.FolderToPick = _folder;
             NewController().Pick();
-            Assert.Equal(2, (int)_web.Last("chat.workspace")["documentCount"]);
+            Assert.Equal(2, (int)_web.Last("search.workspace")["documentCount"]);
 
-            _settings.Update(settings => settings.ToolFileExtensions = "png");
+            _settings.Update(settings => settings.SearchFileExtensions = "png");
 
-            Assert.Equal(1, (int)_web.Last("chat.workspace")["documentCount"]);
+            Assert.Equal(1, (int)_web.Last("search.workspace")["documentCount"]);
         }
 
         [Fact]
@@ -561,8 +561,8 @@ namespace AIMarkdownPlusPlus.NppPlugin.Tests
             NewController().Pick();
 
             Assert.Equal(_folder, _settings.Current.WorkFolder);
-            Assert.Equal("ok", (string)_web.Last("chat.workspace")["state"]);
-            Assert.Contains("폴더를 작업 영역으로", (string)_web.Last("chat.notice")["text"]);
+            Assert.Equal("ok", (string)_web.Last("search.workspace")["state"]);
+            Assert.Contains("폴더를 작업 영역으로", (string)_web.Last("search.notice")["text"]);
         }
 
         [Fact]
@@ -574,7 +574,7 @@ namespace AIMarkdownPlusPlus.NppPlugin.Tests
 
             NewController().Refresh();
 
-            JObject state = _web.Last("chat.workspace");
+            JObject state = _web.Last("search.workspace");
             Assert.Equal("missing", (string)state["state"]);
             Assert.Equal(gone, (string)state["path"]);
             Assert.Equal(gone, _settings.Current.WorkFolder);
@@ -590,10 +590,10 @@ namespace AIMarkdownPlusPlus.NppPlugin.Tests
             NewController().Refresh();
 
             // 세는 중 → 결과. 폴더 창은 Notepad++가 스스로 되돌리므로 열지 않는다.
-            Assert.Equal(new[] { "post:chat.workspace", "post:chat.workspace" }, _events);
+            Assert.Equal(new[] { "post:search.workspace", "post:search.workspace" }, _events);
             Assert.True((bool)_web.Posts[0].Value["scanning"]);
             Assert.Equal(JTokenType.Null, _web.Posts[0].Value["documentCount"].Type);
-            Assert.Equal(2, (int)_web.Last("chat.workspace")["documentCount"]);
+            Assert.Equal(2, (int)_web.Last("search.workspace")["documentCount"]);
         }
 
         [Fact]
@@ -601,13 +601,13 @@ namespace AIMarkdownPlusPlus.NppPlugin.Tests
         {
             NewController().Refresh();
 
-            JObject state = _web.Last("chat.workspace");
+            JObject state = _web.Last("search.workspace");
             Assert.Equal("none", (string)state["state"]);
             Assert.Equal(JTokenType.Null, state["path"].Type);
         }
 
         [Fact]
-        public void Nothing_is_posted_while_the_chat_panel_is_closed()
+        public void Nothing_is_posted_while_the_search_panel_is_closed()
         {
             _dialogs.FolderToPick = _folder;
             _web.IsReady = false;
@@ -664,7 +664,7 @@ namespace AIMarkdownPlusPlus.NppPlugin.Tests
             NewController().Pick();
 
             Assert.Equal(_folder, _settings.Current.WorkFolder);
-            Assert.True((bool)_web.Last("chat.workspace")["truncated"]);
+            Assert.True((bool)_web.Last("search.workspace")["truncated"]);
         }
 
         [Fact]
@@ -675,7 +675,7 @@ namespace AIMarkdownPlusPlus.NppPlugin.Tests
 
             NewController().Pick();
 
-            JObject state = _web.Last("chat.workspace");
+            JObject state = _web.Last("search.workspace");
             Assert.Equal(_folder, _settings.Current.WorkFolder);
             Assert.Equal("ok", (string)state["state"]);
             Assert.Equal(JTokenType.Null, state["documentCount"].Type);
@@ -723,34 +723,32 @@ namespace AIMarkdownPlusPlus.NppPlugin.Tests
             _dialogs.FolderToPick = _folder;
             WorkspaceController controller = NewController();
             controller.Pick();
-            Assert.Equal(0, _web.Count("chat.notice"));
+            Assert.Equal(0, _web.Count("search.notice"));
 
             _dialogs.FolderToPick = other;
             controller.Pick();
 
             Assert.Equal(other, _settings.Current.WorkFolder);
             Assert.Equal(new[] { _folder, other }, _folderPanel.Opened);
-            Assert.Contains("이전 작업 폴더", (string)_web.Last("chat.notice")["text"]);
+            Assert.Contains("이전 작업 폴더", (string)_web.Last("search.notice")["text"]);
         }
 
         [Fact]
         public void A_folder_set_in_the_settings_dialog_is_opened_and_shown()
         {
-            _settings.Update(settings => settings.AiEnabled = true);
             WorkspaceController controller = NewController();
 
             _settings.Update(settings => settings.WorkFolder = _folder);
 
             Assert.Equal(_folder, controller.Current.Root);
             Assert.Equal(new[] { _folder }, _folderPanel.Opened);
-            Assert.Equal(2, (int)_web.Last("chat.workspace")["documentCount"]);
+            Assert.Equal(2, (int)_web.Last("search.workspace")["documentCount"]);
         }
 
         [Fact]
         public void Changed_is_raised_once_for_each_new_folder()
         {
-            // 대화 기록은 이 알림으로 작업 폴더의 것으로 바뀐다. Design Ref: workspace-chat §14.7 기록
-            _settings.Update(settings => settings.AiEnabled = true);
+            // 색인은 이 알림으로 작업 폴더의 것으로 바뀐다. Design Ref: workspace-search §8
             WorkspaceController controller = NewController();
             var seen = new List<string>();
             controller.Changed += workspace => seen.Add(workspace == null ? null : workspace.Root);
@@ -771,7 +769,6 @@ namespace AIMarkdownPlusPlus.NppPlugin.Tests
         public void A_folder_written_differently_in_settings_is_still_the_same_folder(string format)
         {
             // 설정 창은 적은 글자 그대로 저장한다. 끝에 '\'가 붙어도 같은 폴더로 알아봐야 한다.
-            _settings.Update(settings => settings.AiEnabled = true);
             WorkspaceController controller = NewController();
 
             _settings.Update(settings => settings.WorkFolder = string.Format(format, _folder));
@@ -780,22 +777,11 @@ namespace AIMarkdownPlusPlus.NppPlugin.Tests
 
             Assert.Equal(_folder, controller.Current.Root);
             Assert.Equal(new[] { _folder }, _folderPanel.Opened);
-            Assert.Equal(0, _web.Count("chat.notice"));
+            Assert.Equal(0, _web.Count("search.notice"));
         }
 
         [Fact]
-        public void A_folder_set_in_settings_while_ai_is_off_does_not_open_the_folder_panel()
-        {
-            WorkspaceController controller = NewController();
-
-            _settings.Update(settings => settings.WorkFolder = _folder);
-
-            Assert.Equal(_folder, controller.Current.Root);
-            Assert.Empty(_folderPanel.Opened);
-        }
-
-        [Fact]
-        public void Opening_the_chat_panel_while_a_choice_is_being_counted_does_not_drop_the_choice()
+        public void Opening_the_search_panel_while_a_choice_is_being_counted_does_not_drop_the_choice()
         {
             var held = new List<Action>();
             var context = new ModuleContext(
@@ -812,11 +798,11 @@ namespace AIMarkdownPlusPlus.NppPlugin.Tests
 
             Assert.Equal(_folder, _settings.Current.WorkFolder);
             Assert.Equal(new[] { _folder }, _folderPanel.Opened);
-            Assert.Equal("ok", (string)_web.Last("chat.workspace")["state"]);
+            Assert.Equal("ok", (string)_web.Last("search.workspace")["state"]);
         }
 
         [Fact]
-        public void A_notice_that_could_not_be_shown_is_shown_when_the_chat_panel_opens()
+        public void A_notice_that_could_not_be_shown_is_shown_when_the_search_panel_opens()
         {
             _dialogs.FolderToPick = _folder;
             _folderPanel.Result = false;
@@ -830,8 +816,8 @@ namespace AIMarkdownPlusPlus.NppPlugin.Tests
             controller.Refresh();
             controller.Refresh();
 
-            Assert.Equal(1, _web.Count("chat.notice"));
-            Assert.Contains("폴더를 작업 영역으로", (string)_web.Last("chat.notice")["text"]);
+            Assert.Equal(1, _web.Count("search.notice"));
+            Assert.Contains("폴더를 작업 영역으로", (string)_web.Last("search.notice")["text"]);
         }
 
         [Fact]
@@ -844,7 +830,7 @@ namespace AIMarkdownPlusPlus.NppPlugin.Tests
             _settings.Update(settings => settings.WorkFolder = "");
 
             Assert.Null(controller.Current);
-            Assert.Equal("none", (string)_web.Last("chat.workspace")["state"]);
+            Assert.Equal("none", (string)_web.Last("search.workspace")["state"]);
         }
 
         [Fact]
@@ -856,7 +842,7 @@ namespace AIMarkdownPlusPlus.NppPlugin.Tests
             controller.Refresh();
 
             Assert.Null(controller.Current);
-            Assert.Equal("missing", (string)_web.Last("chat.workspace")["state"]);
+            Assert.Equal("missing", (string)_web.Last("search.workspace")["state"]);
         }
 
         [Fact]

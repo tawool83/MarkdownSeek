@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 namespace AIMarkdownPlusPlus.Core.Providers
 {
     /// <summary>
-    /// 공급자들이 함께 쓰는 HTTP 창구. 네트워크로 나가는 곳은 여기 하나다. Design Ref: workspace-chat §14.2, §14.4
+    /// AI 서버(임베딩)로 가는 HTTP 창구. 네트워크로 나가는 곳은 여기 하나다. Design Ref: workspace-search §12
     ///
     /// - 응답 헤더를 받는 데까지만 기다린다. 본문(스트림)은 호출한 쪽이 읽는다.
     /// - 첫 응답을 받기 전의 실패만 다시 시도한다(최대 2번). 스트림이 시작된 뒤에는 다시 시도하지 않는다.

@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Windows.Forms;
-using AIMarkdownPlusPlus.Chat;
 using AIMarkdownPlusPlus.Core;
 using AIMarkdownPlusPlus.Infrastructure.Abstractions;
 using AIMarkdownPlusPlus.Infrastructure.Docking;
@@ -13,6 +12,7 @@ using AIMarkdownPlusPlus.Infrastructure.Modules;
 using AIMarkdownPlusPlus.Infrastructure.NppAdapters;
 using AIMarkdownPlusPlus.Infrastructure.Settings;
 using AIMarkdownPlusPlus.Infrastructure.Web;
+using AIMarkdownPlusPlus.Search;
 using AIMarkdownPlusPlus.Viewer;
 using Kbg.NppPluginNET.PluginInfrastructure;
 using AIMarkdownPlusPlus.Infrastructure.Localization;
@@ -21,7 +21,7 @@ namespace AIMarkdownPlusPlus
 {
     /// <summary>
     /// 플러그인의 조립 지점.
-    /// Design Ref: §2.3 — Infrastructure, Viewer, Chat을 모두 참조할 수 있는 유일한 곳이다.
+    /// Design Ref: §2.3 — Infrastructure, Viewer, Search를 모두 참조할 수 있는 유일한 곳이다.
     /// Design Ref: §9.2 — 객체를 직접 만들어 생성자로 넘긴다. DI 컨테이너는 쓰지 않는다.
     /// Design Ref: workspace-chat §2.1 — 모듈의 선언(ModuleManifest)을 돌며 메뉴와 패널을 만든다.
     /// 어떤 패널과 명령이 있는지는 모듈이 정하고, 여기서는 모듈 이름으로 분기하지 않는다.
@@ -117,7 +117,7 @@ namespace AIMarkdownPlusPlus
         private readonly List<ModuleSlot> _slots = new List<ModuleSlot>
         {
             new ModuleSlot(() => ViewerManifest.Value),
-            new ModuleSlot(() => ChatManifest.Value),
+            new ModuleSlot(() => SearchManifest.Value),
         };
 
         private bool _menuReady;
@@ -200,7 +200,7 @@ namespace AIMarkdownPlusPlus
 
             var viewer = new ViewerModule();
             _slots[0].Module = viewer;
-            _slots[1].Module = new ChatModule();
+            _slots[1].Module = new SearchModule();
 
             foreach (ModuleSlot slot in _slots)
             {
@@ -218,13 +218,12 @@ namespace AIMarkdownPlusPlus
             if (IsSmokeTest)
             {
                 // 스모크 프로브만은 모듈을 직접 안다 (Design Ref: workspace-chat §9.2의 예외).
-                var chat = (ChatModule)_slots[1].Module;
+                var search = (SearchModule)_slots[1].Module;
                 _smokeProbe = new SmokeProbe(
                     _ui, editor, _slots[0].Panel.Page, viewer, _settings, _configDirectory,
-                    (module, key) => RunModuleCommand(_slots.First(slot => slot.Manifest.Name == module), key),
-                    chat.Ask, chat.ActOnLastProposals);
+                    (module, key) => RunModuleCommand(_slots.First(slot => slot.Manifest.Name == module), key));
                 viewer.Rendered += _smokeProbe.OnViewerRendered;
-                chat.Rendered += _smokeProbe.OnChatRendered;
+                search.Rendered += _smokeProbe.OnSearchRendered;
             }
 
             _settings.Changed += OnSettingsChanged;
@@ -257,7 +256,7 @@ namespace AIMarkdownPlusPlus
 
         private void RegisterMenu()
         {
-            // Design Ref: workspace-chat §3.2 — 명령은 한 번에 모두 등록한다. 숨기는 것은 NPPN_READY 뒤에 한다.
+            // Design Ref: workspace-chat §3.2 — 명령은 한 번에 모두 등록한다.
             IReadOnlyList<MenuEntry> entries = MenuBuilder.Build(
                 _slots.Select(slot => slot.Manifest),
                 new[]
@@ -391,11 +390,7 @@ namespace AIMarkdownPlusPlus
             uint code = notification.Header.Code;
             if (_startupError != null)
             {
-                // 시작에 실패했으면 알림을 처리할 모듈이 없다. 쓸 수 없는 AI 명령만 메뉴에서 뺀다.
-                if (code == (uint)NppMsg.NPPN_READY)
-                {
-                    SafeCall.Run("PluginRoot.HideAiCommands", () => SetAiCommandsVisible(false));
-                }
+                // 시작에 실패했으면 알림을 처리할 모듈이 없다.
                 return;
             }
 
@@ -483,12 +478,6 @@ namespace AIMarkdownPlusPlus
             }
         }
 
-        /// <summary>"AI 기능 사용"이 꺼져 있으면 AI 모듈은 쓸 수 없다. Plan FR-04</summary>
-        private bool IsAvailable(ModuleSlot slot)
-        {
-            return !slot.Manifest.RequiresAi || _settings.Current.AiEnabled;
-        }
-
         // ── 메뉴 명령 ────────────────────────────────────────────────────────
 
         /// <summary>
@@ -517,19 +506,9 @@ namespace AIMarkdownPlusPlus
 
                 if (_startupError != null)
                 {
-                    // Notepad++가 시작하면서 지난번에 열려 있던 패널의 명령을 부를 수 있다.
-                    // AI 모듈의 명령은 쓸 수 있는지 알 수 없으므로 조용히 끝낸다.
-                    if (slot.Manifest.RequiresAi && isToggle) return;
-
+                    // Notepad++가 시작하면서 지난번에 열려 있던 패널의 명령을 부를 수 있다. 그때도 안내 패널을 보인다.
                     if (isToggle) ToggleStartupErrorPanel(slot);
                     else ShowStartupError();
-                    return;
-                }
-
-                // 메뉴에서 빠져 있어도 단축키나 패널 복원으로 불릴 수 있다. 아무것도 하지 않는다.
-                if (!IsAvailable(slot))
-                {
-                    Logger.Info("Command ignored, module is off: " + slot.Manifest.Name + "." + key);
                     return;
                 }
 
@@ -614,7 +593,6 @@ namespace AIMarkdownPlusPlus
             SafeCall.Run("PluginRoot.OnSettingsChanged", () =>
             {
                 SyncMenu(settings);
-                HideUnavailablePanels();
 
                 ForEachPanel(panel => panel.ApplyDevToolsSetting());
                 PostThemeIfChanged();
@@ -646,10 +624,7 @@ namespace AIMarkdownPlusPlus
 
         // ── 메뉴 상태 ────────────────────────────────────────────────────────
 
-        /// <summary>
-        /// 메뉴를 현재 상태에 맞춘다: 모듈이 정한 체크 표시, AI 명령의 유무.
-        /// Design Ref: workspace-chat §3.2 — AI가 꺼져 있으면 AI 모듈의 명령을 메뉴에서 뺀다.
-        /// </summary>
+        /// <summary>메뉴를 현재 상태에 맞춘다: 모듈이 정한 체크 표시.</summary>
         private void SyncMenu(PluginSettings settings)
         {
             if (!_menuReady) return;
@@ -662,37 +637,11 @@ namespace AIMarkdownPlusPlus
                     if (slot.Commands.TryGetValue(state.Key, out index)) NppSession.SetCommandChecked(index, state.Value);
                 }
             }
-            SetAiCommandsVisible(settings.AiEnabled);
-        }
-
-        private void SetAiCommandsVisible(bool visible)
-        {
-            foreach (ModuleSlot slot in _slots)
-            {
-                if (!slot.Manifest.RequiresAi) continue;
-
-                // 등록 순서대로 넣어야 제자리에 들어간다.
-                foreach (int index in slot.Commands.Values.OrderBy(index => index))
-                {
-                    PluginMenu.SetCommandVisible(index, 0, visible);
-                }
-            }
-        }
-
-        /// <summary>쓸 수 없게 된 모듈의 패널이 열려 있으면 숨긴다. Design Ref: workspace-chat §4.5</summary>
-        private void HideUnavailablePanels()
-        {
-            foreach (ModuleSlot slot in _slots)
-            {
-                if (slot.Panel != null && !IsAvailable(slot) && slot.Panel.IsVisible) slot.Panel.Hide();
-            }
         }
 
         private void ShowSettings()
         {
-            // [연결 확인]은 채팅 모듈의 공급자 묶음이 한다. 설정 창은 공급자를 모른다.
-            var chat = _slots[1].Module as ChatModule;
-            using (var dialog = new SettingsDialog(_settings.Current, chat != null ? chat.ConnectionProbe : null))
+            using (var dialog = new SettingsDialog(_settings.Current))
             {
                 if (dialog.ShowDialog(new NppWindow()) != DialogResult.OK) return;
                 _settings.Update(dialog.ApplyTo);
@@ -704,7 +653,7 @@ namespace AIMarkdownPlusPlus
             MessageBox.Show(
                 new NppWindow(),
                 PluginInfo.Name + " " + PluginInfo.Version + "\r\n" +
-                UiText.T("Notepad++용 Markdown 뷰어 + AI 채팅 플러그인\r\n\r\n", "Markdown viewer + AI chat plugin for Notepad++\r\n\r\n") +
+                UiText.T("Notepad++용 Markdown 뷰어 + 작업 폴더 검색 플러그인\r\n\r\n", "Markdown viewer + work folder search plugin for Notepad++\r\n\r\n") +
                 UiText.T("MarkdownViewer++ (Savas Ziplies, MIT)에서 출발했습니다.\r\n\r\n", "Based on MarkdownViewer++ (Savas Ziplies, MIT).\r\n\r\n") +
                 UiText.T("사용한 라이브러리\r\n", "Libraries\r\n") +
                 "  Markdig (BSD-2-Clause)\r\n" +

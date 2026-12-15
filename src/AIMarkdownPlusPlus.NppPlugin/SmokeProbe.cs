@@ -15,7 +15,7 @@ namespace AIMarkdownPlusPlus
     ///
     /// 순서: 첫 렌더링 보고를 받는다 → 에디터를 문서 중간으로 스크롤한다 →
     /// 웹 페이지의 상태(테마, 사용자 CSS, 뷰어의 스크롤 위치)를 읽어 로그에 남긴다 →
-    /// 설정 폴더에 smoke-export.html과 smoke-export.pdf를 내보낸다 → Notepad++를 닫는다.
+    /// 설정 폴더에 smoke-export.html과 smoke-export.pdf를 내보낸다 → 검색 패널을 열어 작업 폴더 상태를 본다 → Notepad++를 닫는다.
     /// 결과는 로그의 "SMOKE PASS" 또는 "SMOKE FAIL: 이유" 한 줄이다.
     /// </summary>
     internal sealed class SmokeProbe
@@ -23,28 +23,13 @@ namespace AIMarkdownPlusPlus
         private const int SettleMs = 1500;
         private const int ScrollSettleMs = 700;
         private const int TargetLine = 120;
-        private const int ChatTimeoutMs = 15000;
-        private const int AnswerTimeoutMs = 45000;
-
-        /// <summary>
-        /// 채팅에 질문을 보내 볼지와 그 방식. ProviderFactory가 같은 변수를 읽는다.
-        /// "fake"면 답이 끝까지 와야 하고, "badkey"면 인증 오류로 끝나야 한다.
-        /// </summary>
-        private const string AiVariable = "AIMDPP_SMOKE_AI";
+        private const int SearchTimeoutMs = 15000;
 
         /// <summary>이 환경 변수가 1이면 확인을 마친 뒤 Notepad++를 닫지 않는다. 화면을 직접 볼 때 쓴다.</summary>
         private const string HoldVariable = "AIMDPP_SMOKE_HOLD";
 
-        /// <summary>채팅 패널 확인 뒤에 실행할 명령. "chat.useCurrentFolder"처럼 쓴다.</summary>
+        /// <summary>검색 패널 확인 뒤에 실행할 명령. "search.useCurrentFolder"처럼 쓴다.</summary>
         private const string CommandVariable = "AIMDPP_SMOKE_COMMAND";
-
-        // 사람이 실제 공급자로 확인할 때만 쓴다. 자동 스모크 테스트는 주지 않는다. Design Ref: workspace-chat §15.6
-        // QUESTION: 보낼 질문(없으면 "ping"과 현재 문서). APPLY=apply|diff|revert: 답의 변경안을 모두 적용하거나 비교 탭을 열거나,
-        // 적용한 뒤 되돌린다(revert는 확인 창이 뜬다. 사람이나 스크립트가 눌러야 한다).
-        // ANSWER_SECONDS: 답을 기다릴 시간.
-        private const string QuestionVariable = "AIMDPP_SMOKE_QUESTION";
-        private const string ApplyVariable = "AIMDPP_SMOKE_APPLY";
-        private const string AnswerSecondsVariable = "AIMDPP_SMOKE_ANSWER_SECONDS";
 
         // 맨 위에 걸친 블록의 줄 번호와 그 다음 블록의 줄 번호를 구한다. 페이지의 모듈 변수에 기대지 않는다.
         private const string Script = @"(function () {
@@ -79,24 +64,16 @@ namespace AIMarkdownPlusPlus
         private readonly ISettingsStore _settings;
         private readonly string _outputDirectory;
         private readonly Action<string, string> _runCommand;
-        private readonly Action<string, bool> _ask;
-        private readonly Func<string, int> _actOnProposals;
-        private bool _asked;
-        private bool _applied;
-        private bool _reverted;
         private IUiTimer _timer;
         private string _renderProblem;
         private string _viewerProblem;
-        private bool _waitingForChat;
+        private bool _waitingForSearch;
 
         public SmokeProbe(
             IUiDispatcher ui, IEditorGateway editor, IWebPage page, ViewerModule viewer,
-            ISettingsStore settings, string outputDirectory, Action<string, string> runCommand, Action<string, bool> ask,
-            Func<string, int> actOnProposals = null)
+            ISettingsStore settings, string outputDirectory, Action<string, string> runCommand)
         {
             _runCommand = runCommand;
-            _ask = ask;
-            _actOnProposals = actOnProposals;
             _ui = ui;
             _editor = editor;
             _page = page;
@@ -166,24 +143,23 @@ namespace AIMarkdownPlusPlus
                 string scrollProblem = ScrollProblem(sync, editorLine, viewerLine, nextLine, scrollTop);
                 if (scrollProblem == null) scrollProblem = await ViewerScrollProblemAsync(sync, editorLine);
                 string exportProblem = await ExportAsync();
-                ToggleAi();
 
                 _viewerProblem = _renderProblem ?? tabProblem ?? scrollProblem ?? exportProblem;
-                if (_viewerProblem != null || !_settings.Current.AiEnabled)
+                if (_viewerProblem != null)
                 {
                     Finish(_viewerProblem);
                     return;
                 }
 
-                // AI가 켜져 있으면 채팅 패널도 열어 본다. Design Ref: workspace-chat §8.3
-                _waitingForChat = true;
-                _timer.Start(ChatTimeoutMs, () =>
+                // 검색 패널도 열어 본다. Design Ref: workspace-search §13
+                _waitingForSearch = true;
+                _timer.Start(SearchTimeoutMs, () =>
                 {
-                    if (!_waitingForChat) return;
-                    _waitingForChat = false;
-                    Finish("the chat panel did not render");
+                    if (!_waitingForSearch) return;
+                    _waitingForSearch = false;
+                    Finish("the search panel did not render");
                 });
-                _runCommand("chat", "toggle");
+                _runCommand("search", "toggle");
             }
             catch (Exception ex)
             {
@@ -246,90 +222,24 @@ namespace AIMarkdownPlusPlus
             return null;
         }
 
-        /// <summary>채팅 패널이 작업 폴더나 대화의 상태를 그렸다.</summary>
-        public void OnChatRendered(JObject payload)
+        /// <summary>검색 패널이 작업 폴더의 상태를 그렸다.</summary>
+        public void OnSearchRendered(JObject payload)
         {
-            if (!_waitingForChat) return;
+            if (!_waitingForSearch) return;
 
             // 파일을 세는 중이면 끝난 뒤의 보고를 기다린다.
             if ((bool?)payload["scanning"] == true) return;
 
-            string mode = Environment.GetEnvironmentVariable(AiVariable);
-            if (string.IsNullOrEmpty(mode))
-            {
-                _waitingForChat = false;
-                _timer.Stop();
-                RunExtraCommand();
-                Finish(null);
-                return;
-            }
-
-            // 질문을 하나 보내고 답이 끝날 때까지의 보고를 기다린다. Design Ref: workspace-chat §14.14
-            if (!_asked)
-            {
-                // 대화 상태(chat.state)가 화면에 반영된 뒤에 보낸다.
-                if (payload["ready"] == null || payload["ready"].Type == JTokenType.Null) return;
-
-                _asked = true;
-                int seconds;
-                int answerTimeout = int.TryParse(Environment.GetEnvironmentVariable(AnswerSecondsVariable), out seconds) && seconds > 0
-                    ? seconds * 1000
-                    : AnswerTimeoutMs;
-                _timer.Start(answerTimeout, () =>
-                {
-                    if (!_waitingForChat) return;
-                    _waitingForChat = false;
-                    Finish("the chat did not finish answering");
-                });
-                string question = Environment.GetEnvironmentVariable(QuestionVariable);
-                if (string.IsNullOrWhiteSpace(question)) _ask("ping", true);   // 현재 문서(smoke.md)를 붙인다
-                else _ask(question, false);
-                return;
-            }
-
-            int turns = (int?)payload["turns"] ?? 0;
-            string last = (string)payload["lastState"];
-            if ((bool?)payload["busy"] == true || turns < 2 || last == null || last == "streaming") return;
-
-            // 변경안을 적용해 볼 때는 한 번 누르고, 다시 그린 뒤의 보고를 기다린다.
-            string action = Environment.GetEnvironmentVariable(ApplyVariable);
-            if ((action == "apply" || action == "diff" || action == "revert") && !_applied && _actOnProposals != null &&
-                ((int?)payload["proposalFiles"] ?? 0) > 0)
-            {
-                _applied = true;
-                string first = action == "diff" ? "diff" : "apply";
-                // 웹 메시지 처리 안에서 Notepad++를 건드리지 않도록 버튼처럼 UI 큐에 넣는다(ChatModule과 같다).
-                _ui.Post(() => Logger.Info("Smoke chat: proposal action=" + first + ", proposals=" + _actOnProposals(first)));
-                if (action != "diff") return;   // 적용은 다시 그린 뒤의 보고를 기다린다
-            }
-            if (action == "revert" && _applied && !_reverted && ((int?)payload["appliedFiles"] ?? 0) > 0)
-            {
-                _reverted = true;
-                Logger.Info("Smoke chat: requesting revert");
-                _ui.Post(() => Logger.Info("Smoke chat: proposal action=revert, proposals=" + _actOnProposals("revert")));
-                return;
-            }
-
-            _waitingForChat = false;
+            _waitingForSearch = false;
             _timer.Stop();
-            Logger.Info("Smoke chat: mode=" + mode + ", turns=" + turns + ", last=" + last +
-                        ", answerChars=" + (string)payload["lastChars"] +
-                        ", codeBlocks=" + (string)payload["lastCodeBlocks"] +
-                        ", highlighted=" + (string)payload["lastHighlighted"] +
-                        ", scripts=" + (string)payload["lastScripts"] +
-                        ", conversations=" + (string)payload["conversations"] +
-                        ", attachments=" + (string)payload["attachments"] +
-                        ", tools=" + (string)payload["tools"] + ", toolRefs=" + (string)payload["toolRefs"] +
-                        ", proposalFiles=" + (string)payload["proposalFiles"] + ", appliedFiles=" + (string)payload["appliedFiles"] +
-                        ", quickTasks=" + (string)payload["quickTasks"]);
-
-            string expected = mode == "badkey" ? "error" : "completed";
-            Finish(last == expected ? null : "the chat ended as '" + last + "', expected '" + expected + "'");
+            Logger.Info("Smoke search: state=" + (string)payload["state"] + ", documents=" + (string)payload["documentCount"]);
+            RunExtraCommand();
+            Finish(null);
         }
 
         /// <summary>
         /// 환경 변수로 받은 명령("모듈.명령")을 한 번 실행한다. 사람이 화면을 보며 확인할 때만 쓴다
-        /// (예: chat.useCurrentFolder로 폴더 창 연동을 본다). 자동 스모크 테스트는 이 변수를 주지 않는다.
+        /// (예: search.useCurrentFolder로 폴더 창 연동을 본다). 자동 스모크 테스트는 이 변수를 주지 않는다.
         /// </summary>
         private void RunExtraCommand()
         {
@@ -339,15 +249,6 @@ namespace AIMarkdownPlusPlus
 
             Logger.Info("Smoke command: " + command);
             _runCommand(command.Substring(0, dot), command.Substring(dot + 1));
-        }
-
-        /// <summary>
-        /// AI 설정을 뒤집었다가 되돌린다. AI 모듈의 메뉴 항목이 빠지고 다시 들어가는 것이 로그에 남는다.
-        /// </summary>
-        private void ToggleAi()
-        {
-            _settings.Update(settings => settings.AiEnabled = !settings.AiEnabled);
-            _settings.Update(settings => settings.AiEnabled = !settings.AiEnabled);
         }
 
         private static void Finish(string problem)

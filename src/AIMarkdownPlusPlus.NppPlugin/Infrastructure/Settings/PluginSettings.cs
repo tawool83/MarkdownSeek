@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Newtonsoft.Json;
 
 namespace AIMarkdownPlusPlus.Infrastructure.Settings
 {
@@ -31,7 +32,7 @@ namespace AIMarkdownPlusPlus.Infrastructure.Settings
     /// </summary>
     public sealed class PluginSettings
     {
-        public const int CurrentSchemaVersion = 3;
+        public const int CurrentSchemaVersion = 4;
 
         public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 
@@ -66,9 +67,7 @@ namespace AIMarkdownPlusPlus.Infrastructure.Settings
         public bool OpenPdfAfterExport { get; set; }
         public bool OpenHtmlAfterExport { get; set; }
 
-        // AI
-        /// <summary>기본값은 꺼짐. 끄면 채팅 패널과 작업 폴더 메뉴가 없어져 순수 뷰어로 동작한다.</summary>
-        public bool AiEnabled { get; set; }
+        // 작업 폴더와 검색. Design Ref: workspace-search §6
 
         /// <summary>
         /// 작업 폴더의 절대 경로. 비어 있으면 지정하지 않은 것이다. Design Ref: workspace-chat §3.3
@@ -76,48 +75,53 @@ namespace AIMarkdownPlusPlus.Infrastructure.Settings
         /// </summary>
         public string WorkFolder { get; set; } = "";
 
-        /// <summary>쓸 AI 공급자. 비어 있으면 고르지 않은 것이다. Design Ref: workspace-chat §14.6</summary>
-        public string AiProvider { get; set; } = "";
-
-        public const string ClaudeProviderName = "claude";
-        public const string OpenAiProviderName = "openai-compatible";
-        public const string DefaultOpenAiBaseUrl = "http://localhost:11434/v1";
-        public const string DefaultClaudeModel = "claude-haiku-5-5";
-
-        public string ClaudeModel { get; set; } = DefaultClaudeModel;
-
-        /// <summary>OpenAI 호환 엔드포인트. "/v1"까지 적는다. Ollama, LM Studio, OpenAI. Design Ref: workspace-chat §14.5</summary>
-        public string OpenAiBaseUrl { get; set; } = DefaultOpenAiBaseUrl;
-
-        public string OpenAiModel { get; set; } = "";
-
         /// <summary>
-        /// 채팅의 도구가 작업 폴더에서 읽을 파일 확장자. 쉼표로 구분한다. 비우면 기본값(md, markdown, txt, sql).
-        /// 미리보기할 확장자(FileExtensions)와는 따로다. Design Ref: workspace-chat §15.1
+        /// 검색할 파일 확장자. 단어 검색과 색인이 함께 쓴다. 쉼표로 구분한다. 비우면 기본값(md, markdown, txt, sql).
+        /// 미리보기할 확장자(FileExtensions)와는 따로다.
         /// </summary>
-        public string ToolFileExtensions { get; set; } = DefaultToolFileExtensions;
+        public string SearchFileExtensions { get; set; } = DefaultSearchFileExtensions;
 
-        /// <summary>Core의 ToolFileTypes.Default와 같다(Infrastructure는 Core를 쓰지 않으므로 따로 둔다. 테스트가 맞춰 본다).</summary>
-        public const string DefaultToolFileExtensions = "md, markdown, txt, sql";
+        /// <summary>Core의 SearchFileTypes.Default와 같다(Infrastructure는 Core를 쓰지 않으므로 따로 둔다. 테스트가 맞춰 본다).</summary>
+        public const string DefaultSearchFileExtensions = "md, markdown, txt, sql";
 
         /// <summary>
-        /// 채팅의 도구가 파일을 한 번에 읽는 줄 수. 더 남으면 모델이 이어서 읽는다.
-        /// 범위와 기본값은 Core의 WorkspaceTools와 같다(테스트가 맞춰 본다). Design Ref: workspace-chat §15.1
+        /// 이전 설정(스키마 3까지)의 "AI가 읽을 확장자". 읽을 때만 쓰고 SearchFileExtensions로 옮긴다. 저장하지 않는다.
         /// </summary>
-        public int ToolReadLines { get; set; } = DefaultToolReadLines;
+        [JsonProperty("ToolFileExtensions", NullValueHandling = NullValueHandling.Ignore)]
+        public string LegacyToolFileExtensions { get; set; }
 
-        public const int DefaultToolReadLines = 2000;
-        public const int MinToolReadLines = 50;
-        public const int MaxToolReadLines = 10000;
+        public bool ShouldSerializeLegacyToolFileExtensions() => false;
 
         /// <summary>
-        /// 공급자 이름 → DPAPI로 암호화한 API 키(base64). 평문 키는 어디에도 저장하지 않는다.
-        /// 값은 SecretProtector로만 만들고 푼다.
+        /// 의미 검색(임베딩 색인). 기본값은 꺼짐이다. 꺼져 있으면 외부로 나가는 네트워크 호출이 없다.
+        /// </summary>
+        public bool SemanticEnabled { get; set; }
+
+        public const string DefaultEmbeddingBaseUrl = "http://localhost:11434/v1";
+        public const string DefaultEmbeddingModel = "bge-m3";
+        public const int DefaultIndexMaxFileKb = 1024;
+        public const int MinIndexMaxFileKb = 16;
+        public const int MaxIndexMaxFileKb = 10240;
+
+        /// <summary>임베딩 서버(OpenAI 호환). "/v1"까지 적는다.</summary>
+        public string EmbeddingBaseUrl { get; set; } = DefaultEmbeddingBaseUrl;
+
+        public string EmbeddingModel { get; set; } = DefaultEmbeddingModel;
+
+        /// <summary>이보다 큰 파일은 색인하지 않는다(KB).</summary>
+        public int IndexMaxFileKb { get; set; } = DefaultIndexMaxFileKb;
+
+        /// <summary>ProtectedKeys에서 임베딩 서버 키의 이름.</summary>
+        public const string EmbeddingKeyName = "embedding";
+
+        /// <summary>
+        /// 이름 → DPAPI로 암호화한 API 키(base64). 평문 키는 어디에도 저장하지 않는다.
+        /// 값은 SecretProtector로만 만들고 푼다. 지금은 EmbeddingKeyName 하나만 쓴다.
         /// </summary>
         public Dictionary<string, string> ProtectedKeys { get; set; } = new Dictionary<string, string>();
 
-        /// <summary>"내용이 외부로 전송된다"는 고지를 확인한 대상. Design Ref: workspace-chat §14.8</summary>
-        public List<string> AiNoticeAccepted { get; set; } = new List<string>();
+        /// <summary>"작업 폴더의 문서가 외부로 전송된다"는 확인을 받은 호스트 이름. Design Ref: workspace-search §8.1</summary>
+        public List<string> EmbeddingNoticeAccepted { get; set; } = new List<string>();
 
         // 진단
         public bool DevToolsEnabled { get; set; }
@@ -130,19 +134,35 @@ namespace AIMarkdownPlusPlus.Infrastructure.Settings
             UiLanguage = (UiLanguage ?? "").Trim().ToLowerInvariant();
             if (UiLanguage != "ko" && UiLanguage != "en") UiLanguage = "auto";
             WorkFolder = (WorkFolder ?? "").Trim();
-            AiProvider = (AiProvider ?? "").Trim().ToLowerInvariant();
-            ClaudeModel = (ClaudeModel ?? "").Trim();
-            OpenAiBaseUrl = (OpenAiBaseUrl ?? "").Trim();
-            OpenAiModel = (OpenAiModel ?? "").Trim();
-            ToolReadLines = ToolReadLines <= 0 ? DefaultToolReadLines : Math.Max(MinToolReadLines, Math.Min(MaxToolReadLines, ToolReadLines));
-            ToolFileExtensions = string.IsNullOrWhiteSpace(ToolFileExtensions)
-                ? DefaultToolFileExtensions
-                : ToolFileExtensions.Trim();
+
+            // 4: 이전 "AI가 읽을 확장자"를 검색할 확장자로 옮긴다. 이번에 처음 읽는 파일에서만 온다.
+            if (SchemaVersion < 4 && !string.IsNullOrWhiteSpace(LegacyToolFileExtensions))
+            {
+                SearchFileExtensions = LegacyToolFileExtensions;
+            }
+            LegacyToolFileExtensions = null;
+            SearchFileExtensions = string.IsNullOrWhiteSpace(SearchFileExtensions)
+                ? DefaultSearchFileExtensions
+                : SearchFileExtensions.Trim();
+
+            EmbeddingBaseUrl = string.IsNullOrWhiteSpace(EmbeddingBaseUrl) ? DefaultEmbeddingBaseUrl : EmbeddingBaseUrl.Trim();
+            EmbeddingModel = (EmbeddingModel ?? "").Trim();
+            IndexMaxFileKb = IndexMaxFileKb <= 0
+                ? DefaultIndexMaxFileKb
+                : Math.Max(MinIndexMaxFileKb, Math.Min(MaxIndexMaxFileKb, IndexMaxFileKb));
+
             if (ProtectedKeys == null) ProtectedKeys = new Dictionary<string, string>();
-            if (AiNoticeAccepted == null) AiNoticeAccepted = new List<string>();
+            // 4: 채팅 공급자(claude, openai-compatible)의 키는 더 쓰지 않는다. 남겨 두지 않는다.
+            foreach (string name in new List<string>(ProtectedKeys.Keys))
+            {
+                if (name != EmbeddingKeyName) ProtectedKeys.Remove(name);
+            }
+            if (EmbeddingNoticeAccepted == null) EmbeddingNoticeAccepted = new List<string>();
 
             // 2: ActiveTab이 없어지고(채팅이 별도 패널이 됐다) WorkFolder가 생겼다. 이전 파일의 ActiveTab은 읽을 때 버려진다.
-            // 3: AI 공급자 설정이 생겼다. 이전 파일에는 없으므로 기본값으로 시작한다.
+            // 3: AI 공급자 설정이 생겼다(4에서 채팅과 함께 없어졌다).
+            // 4: 채팅이 없어지고 검색 패널이 됐다. AiEnabled, AiProvider, 모델, ToolReadLines, AiNoticeAccepted는
+            //    읽을 때 버려진다. 의미 검색 설정이 생겼다. Design Ref: workspace-search §6
             SchemaVersion = CurrentSchemaVersion;
             if (!Enum.IsDefined(typeof(ThemeMode), Theme)) Theme = ThemeMode.FollowNpp;
             if (!Enum.IsDefined(typeof(PdfOrientation), PdfOrientation)) PdfOrientation = PdfOrientation.Portrait;

@@ -3,7 +3,7 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace AIMarkdownPlusPlus.Core.Tasks
+namespace AIMarkdownPlusPlus.Core.Search
 {
     /// <summary>파일을 어떤 인코딩으로 읽었는가. 고쳐 쓸 때 같은 것으로 쓴다.</summary>
     public enum TextEncodingKind
@@ -64,7 +64,7 @@ namespace AIMarkdownPlusPlus.Core.Tasks
     }
 
     /// <summary>
-    /// 문서 파일 읽기와 쓰기. Notepad++처럼 BOM, UTF-8, 시스템 코드 페이지 순으로 본다. Design Ref: workspace-chat §15.3, §15.6
+    /// 문서 파일 읽기와 쓰기. Notepad++처럼 BOM, UTF-8, 시스템 코드 페이지 순으로 본다. Design Ref: workspace-search §4, §5
     /// 고쳐 쓸 때는 읽은 인코딩(BOM 포함)을 그대로 쓴다.
     /// </summary>
     public static class TextFiles

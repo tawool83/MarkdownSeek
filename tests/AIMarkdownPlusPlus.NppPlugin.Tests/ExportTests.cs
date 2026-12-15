@@ -439,7 +439,7 @@ namespace AIMarkdownPlusPlus.NppPlugin.Tests
                 PdfMarginsMm = new[] { 1, 2, 3, 4 },
                 OpenPdfAfterExport = true,
                 OpenHtmlAfterExport = true,
-                AiEnabled = true,
+                SearchFileExtensions = "md, csv",
             };
             var result = new PluginSettings();
 
@@ -462,7 +462,7 @@ namespace AIMarkdownPlusPlus.NppPlugin.Tests
             }
 
             Assert.True(target.DevToolsEnabled);
-            // 작업 폴더는 설정 창에 없다. 메뉴와 채팅 패널에서 정한 값을 설정 창이 지우면 안 된다.
+            // 작업 폴더는 설정 창에 없다. 메뉴와 검색 패널에서 정한 값을 설정 창이 지우면 안 된다.
             Assert.Equal(@"C:\work\notes", target.WorkFolder);
         }
     }

@@ -41,7 +41,7 @@
 
 | 구분 | 대상 |
 |------|------|
-| 남긴다 | 미리보기(Viewer) 전부, 패널·메뉴 구조(`Infrastructure/Modules`, `Docking`, `Web`), `WorkspaceController`(→ `Search/`로 옮김), `Core/Workspace`, `Core/Tasks/TextFiles`(인코딩 판별), `ToolFileTypes`(→ `SearchFileTypes`), `HttpSender`, `ProviderException`, `SecretProtector`, `RecordStore`, `IAiConnectionProbe`(→ 임베딩 연결 확인) |
+| 남긴다 | 미리보기(Viewer) 전부, 패널·메뉴 구조(`Infrastructure/Modules`, `Docking`, `Web`), `WorkspaceController`(→ `Search/`로 옮김), `Core/Workspace`, `Core/Tasks/TextFiles`(→ `Core/Search`, 인코딩 판별), `ToolFileTypes`(→ `Core/Workspace/SearchFileTypes`), `HttpSender`, `ProviderException`, `SecretProtector`, `RecordStore`, `IAiConnectionProbe`(→ 임베딩 연결 확인) |
 | 지운다 | `Chat/` 중 `WorkspaceController` 밖의 전부(`ChatController`, `ChatSession`, `ChatHistoryStore`, `ChatContextBuilder`, `ChatRenderer`, `ChatText`, `ProviderFactory`, `ChatModule`, `ChatManifest`), `Core/Providers`의 `ChatModels`, `ClaudeProvider`, `OpenAiCompatibleProvider`, `SseReader`, `Core/Tasks`의 `WorkspaceTools`, `Changes`, `BackupStore`, `assets/chat.html`, `js/chat*.js`, `css/chat.css`, 시험 `ChatTests`, `ProviderTests`, `ToolTests` |
 | 바꾼다 | `PluginSettings`(아래 §6), `SettingsDialog`의 AI 탭 → "검색" 탭, `PluginRoot`의 채팅 연결, `SmokeProbe`의 채팅 확인, `LocalizationTests`·`ArchitectureTests`의 채팅 항목, `i18n.js`의 채팅 글 |
 | 사용자 데이터 | `chats\`, `backups\` 폴더는 지우지 않는다(사용자의 대화 기록이다). README에 위치와 지워도 된다는 안내 |
@@ -55,9 +55,10 @@
 
 ```
 Core/
-├─ Workspace/             (그대로) WorkspacePath, WorkspaceScanner, NativeFiles
+├─ Workspace/             WorkspacePath, WorkspaceScanner, NativeFiles,
+│                         SearchFileTypes (검색할 확장자, ToolFileTypes의 새 이름. 스캐너가 쓰므로 여기 둔다)
 ├─ Search/
-│  ├─ SearchFileTypes     검색할 확장자 (ToolFileTypes의 새 이름)
+│  ├─ TextFiles           인코딩 판별과 읽기 (Core/Tasks에서 옮김)
 │  ├─ TextCache           파일 내용 캐시. 크기·수정 시각으로 무효화. 상한 200MB
 │  ├─ KeywordQuery        검색어 해석: 단어(AND), "구절", 대소문자 무시
 │  ├─ KeywordSearch       파일 이름·본문에서 찾기, 일치한 줄, 점수
@@ -338,3 +339,4 @@ Ollama가 아니면 이름으로 짐작한다(`embed`, `bge-`, `e5-`, `gte-`, `m
 | Version | Date | Changes | Author |
 |---------|------|---------|--------|
 | 0.1 | 2026-12-15 | 초안. 사용자 결정(채팅 삭제, 검색 패널, 뜻 + 단어, 이름 변경에 영향 최소, 지속 감시, 진행 화면, 폴더 변경 질문) 반영 | tawool83 |
+| 0.2 | 2026-12-15 | module-16 구현 반영: `SearchFileTypes`는 `Core/Workspace`(스캐너가 쓴다. Workspace → Search 순환을 피한다), `TextFiles`는 `Core/Search`. 메뉴 숨기기(`PluginMenu`)와 `MarkdownRenderer.ForChat` 삭제 | tawool83 |

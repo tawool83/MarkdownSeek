@@ -56,12 +56,6 @@ namespace AIMarkdownPlusPlus.Infrastructure.Markdown
             _lineAttributes = lineAttributes;
         }
 
-        /// <summary>채팅에 쓰는 설정: 원시 HTML 끔, 줄 번호 없음.</summary>
-        public static MarkdownRenderer ForChat()
-        {
-            return new MarkdownRenderer(allowHtml: false, lineAttributes: false);
-        }
-
         public string Render(string markdown)
         {
             return Render(markdown, null);

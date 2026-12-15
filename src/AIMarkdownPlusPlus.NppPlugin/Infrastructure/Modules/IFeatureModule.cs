@@ -10,7 +10,7 @@ namespace AIMarkdownPlusPlus.Infrastructure.Modules
     /// </summary>
     public interface IFeatureModule
     {
-        /// <summary>모듈 이름이자 메시지 type의 접두어. "viewer", "chat".</summary>
+        /// <summary>모듈 이름이자 메시지 type의 접두어. "viewer", "search".</summary>
         string Name { get; }
 
         /// <summary>메시지 처리기를 등록한다. 플러그인이 로드될 때 한 번 호출된다.</summary>

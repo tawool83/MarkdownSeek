@@ -1,5 +1,5 @@
-/* 패널의 틀. 두 페이지(index.html, chat.html)가 함께 쓴다.
-   색 변수와 글꼴은 base.css, 본문 스타일은 markdown.css, 채팅 화면은 chat.css에 있다. */
+/* 패널의 틀. 두 페이지(index.html, search.html)가 함께 쓴다.
+   색 변수와 글꼴은 base.css, 본문 스타일은 markdown.css, 검색 화면은 search.css에 있다. */
 
 html, body {
   height: 100%;

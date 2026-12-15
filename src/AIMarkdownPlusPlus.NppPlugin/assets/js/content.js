@@ -1,4 +1,4 @@
-// 그린 Markdown(HTML)을 화면에 붙이기 전의 처리. 미리보기와 채팅이 함께 쓴다.
+// 그린 Markdown(HTML)을 화면에 붙이기 전의 처리. 미리보기가 쓴다.
 // Design Ref: workspace-chat §14.2 - viewer.js에서 떼어 냈다.
 
 const hljs = window.hljs;
