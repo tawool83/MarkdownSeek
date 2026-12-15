@@ -6,7 +6,7 @@
 > **Version**: 0.1.0
 > **Author**: tawool83
 > **Date**: 2026-12-11
-> **Status**: Draft
+> **Status**: C·E·D는 폐기 (2026-12-15). A·B는 유효하다. 이어지는 설계: [workspace-search.design.md](workspace-search.design.md)
 > **Planning Doc**: [ai-workspace-chat.plan.md](../../01-plan/features/ai-workspace-chat.plan.md)
 > **선행 설계**: [ai-markdown-plusplus.design.md](ai-markdown-plusplus.design.md) v0.9 (1단계 뷰어). 이 문서에 없는 규칙은 그 문서를 따른다.
 
@@ -1549,6 +1549,8 @@ ToolResult     { ToolUseId, Content, IsError }               ChatTurn.ToolResult
 
 ## 16. D 단계 상세 설계: 색인과 의미 검색
 
+> **폐기 (2026-12-15)**: 사용자 결정으로 AI 채팅(C, E)을 지우고 검색 패널로 바꿨다. 이 절은 [workspace-search 설계](workspace-search.design.md)가 대체한다. §1.4의 확인 기록으로만 남긴다.
+
 §12.2의 개요를 대체한다. 범위는 계획의 FR-17 ~ FR-22, FR-20의 근거 표시, SC-04의 보강이다.
 2026-12-15에 D를 하기로 정했다(E의 도구 검색은 글자 그대로 찾으므로, 뜻이 같은 다른 말로 쓴 문서를 놓친다).
 
@@ -1784,3 +1786,4 @@ NppPlugin/Indexing/
 | 0.22 | 2026-12-11 | §15.9(module-15): E 단계 마무리(요구·성공 기준 대조, FR-26을 계획과 다르게 한 까닭, 열린 항목), §1.1과 요약의 E를 "상세"로, §13·§14.16 갱신 | tawool83 |
 | 0.23 | 2026-12-11 | 사용자 결정: 기본 Claude 모델을 `claude-haiku-5-5`로(오타·형식 정리, 문서 찾기 용도). 실제 Haiku로 도구 → 변경안 → 적용을 확인 | tawool83 |
 | 0.24 | 2026-12-15 | §16 D 단계 상세 설계: 실측(Ollama capabilities, 임베딩 속도), 대화할 수 없는 모델 막기(module-16), 색인 구조와 저장, 작업·변경 감시, 폴더 변경 질문, 진행 화면, `search_index`, module-16 ~ 21 | tawool83 |
+| 0.25 | 2026-12-15 | 사용자 결정: 채팅(C, E) 삭제, 검색 패널로 전환. §16과 C·E를 폐기로 표시. 이어지는 설계는 workspace-search | tawool83 |
