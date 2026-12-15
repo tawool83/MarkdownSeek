@@ -62,6 +62,7 @@ namespace AIMarkdownPlusPlus
                 {
                     // Notepad++가 메뉴 명령 ID를 배정했다. 등록 목록에 반영한다.
                     NppSession.Commands.RefreshItems();
+                    PluginRoot.Instance.OnToolbarModification();
                 }
                 else if (code == (uint)NppMsg.NPPN_SHUTDOWN)
                 {

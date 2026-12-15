@@ -54,6 +54,7 @@ namespace AIMarkdownPlusPlus.Infrastructure.Settings
         private readonly ComboBox _theme = NewDropDown();
         private readonly ComboBox _language = NewDropDown();
         private readonly CheckBox _syncScroll = NewCheckBox(UiText.T("스크롤 동기화", "Synchronize scrolling"));
+        private readonly CheckBox _toolbarIcons = NewCheckBox(UiText.T("도구 모음에 미리보기·검색 단추 넣기", "Add Preview and Search buttons to the toolbar"));
         private readonly TextBox _extensions = new TextBox { Width = 260 };
         private readonly CheckBox _includeNewFiles = NewCheckBox(UiText.T("저장 전 새 문서도 미리보기", "Preview new documents before they are saved"));
         private readonly CheckBox _remoteImages = NewCheckBox(UiText.T("원격 이미지 표시", "Show remote images"));
@@ -180,6 +181,7 @@ namespace AIMarkdownPlusPlus.Infrastructure.Settings
             settings.Theme = (ThemeMode)Math.Max(_theme.SelectedIndex, 0);
             settings.UiLanguage = LanguageCodes[Math.Max(_language.SelectedIndex, 0)];
             settings.SyncScroll = _syncScroll.Checked;
+            settings.ToolbarIcons = _toolbarIcons.Checked;
             settings.FileExtensions = _extensions.Text.Trim();
             settings.IncludeNewFiles = _includeNewFiles.Checked;
             settings.AllowRemoteImages = _remoteImages.Checked;
@@ -335,6 +337,13 @@ namespace AIMarkdownPlusPlus.Infrastructure.Settings
             set { _language.SelectedIndex = Math.Max(Array.IndexOf(LanguageCodes, value), 0); }
         }
 
+        /// <summary>테스트용: 도구 모음 단추 칸.</summary>
+        internal bool ToolbarIconsChecked
+        {
+            get { return _toolbarIcons.Checked; }
+            set { _toolbarIcons.Checked = value; }
+        }
+
         /// <summary>테스트용: 검색할 확장자 입력란.</summary>
         internal string SearchExtensionsText
         {
@@ -361,6 +370,7 @@ namespace AIMarkdownPlusPlus.Infrastructure.Settings
             _theme.SelectedIndex = (int)settings.Theme;
             _language.SelectedIndex = Math.Max(Array.IndexOf(LanguageCodes, settings.UiLanguage ?? UiText.Auto), 0);
             _syncScroll.Checked = settings.SyncScroll;
+            _toolbarIcons.Checked = settings.ToolbarIcons;
             _extensions.Text = settings.FileExtensions ?? "";
             _includeNewFiles.Checked = settings.IncludeNewFiles;
             _remoteImages.Checked = settings.AllowRemoteImages;
@@ -404,6 +414,10 @@ namespace AIMarkdownPlusPlus.Infrastructure.Settings
             AddRow(grid, null, NewHint(UiText.T(
                 "Notepad++를 다시 시작하면 적용됩니다 (메뉴 이름이 시작할 때 정해집니다).",
                 "Takes effect after you restart Notepad++ (menu names are set at startup).")));
+            AddRow(grid, null, _toolbarIcons);
+            AddRow(grid, null, NewHint(UiText.T(
+                "Notepad++를 다시 시작하면 적용됩니다.",
+                "Takes effect after you restart Notepad++.")));
             AddRow(grid, null, _syncScroll);
             AddRow(grid, UiText.T("미리보기할 확장자", "Extensions to preview"), _extensions);
             AddRow(grid, null, NewHint(UiText.T(

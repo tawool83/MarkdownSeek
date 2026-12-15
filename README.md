@@ -23,6 +23,8 @@ and by their meaning. Meaning search uses a local embedding model (Ollama and th
 - Light and dark themes. It can follow Notepad++'s dark mode. You can add your own CSS.
 - Exports to an HTML file, a PDF file, or the clipboard with formatting.
 - An extension filter chooses which files are previewed.
+- Preview (`M↓`) and Search (magnifier) buttons are added to the Notepad++ toolbar. Turn them off on the General tab
+  of the settings dialog (takes effect after you restart Notepad++).
 - With the default settings nothing goes out to the network. `http(s)` images in a document are fetched only when
   "Show remote images" is on in the settings. Images on a network share (`\\host\share`) named by a document are
   never opened.

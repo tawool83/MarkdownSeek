@@ -464,6 +464,27 @@ namespace AIMarkdownPlusPlus
             ForEachModule("OnNotification", module => module.OnNotification(normalized));
         }
 
+        /// <summary>
+        /// Notepad++가 도구 모음을 만드는 중이다. 단추는 이때만 붙일 수 있다.
+        /// 설정을 읽지 못했으면(시작 실패) 기본값대로 붙인다. 누르면 패널에 안내가 나온다.
+        /// </summary>
+        public void OnToolbarModification()
+        {
+            if (_settings != null && !_settings.Current.ToolbarIcons) return;
+
+            foreach (ModuleSlot slot in _slots)
+            {
+                int index;
+                if (slot.Manifest.Panel == null ||
+                    !slot.Commands.TryGetValue(slot.Manifest.Panel.ToggleCommandKey, out index)) continue;
+
+                ModuleSlot current = slot;
+                SafeCall.Run("Toolbar." + slot.Manifest.Name,
+                    () => NppToolbar.Add(index, NppToolbar.GlyphFor(current.Manifest.Name)));
+            }
+            Logger.Info("Toolbar icons added");
+        }
+
         public void OnShutdown()
         {
             Logger.Info("Shutting down");

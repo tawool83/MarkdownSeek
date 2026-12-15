@@ -36,6 +36,17 @@ namespace AIMarkdownPlusPlus.NppPlugin.Tests
         }
 
         [Fact]
+        public void Toolbar_icons_are_on_by_default_even_for_an_old_settings_file()
+        {
+            // 이 항목이 생기기 전의 설정 파일에는 값이 없다. 기본값(넣기)을 따른다.
+            File.WriteAllText(SettingsPath, "{ \"SyncScroll\": false }");
+            Assert.True(new JsonSettingsStore(_directory).Current.ToolbarIcons);
+
+            new JsonSettingsStore(_directory).Update(settings => settings.ToolbarIcons = false);
+            Assert.False(new JsonSettingsStore(_directory).Current.ToolbarIcons);
+        }
+
+        [Fact]
         public void Update_saves_and_a_new_store_reads_the_same_values()
         {
             var store = new JsonSettingsStore(_directory);
