@@ -31,6 +31,7 @@ const EN = {
   '단어': 'words',
   '뜻': 'meaning',
   '단어 · 뜻': 'words · meaning',
+  '뜻 검색 중...': 'Searching by meaning…',
 
   // 색인 (index-status.js)
   '접기': 'Hide',

@@ -144,6 +144,16 @@ namespace AIMarkdownPlusPlus.Search
             if (!string.IsNullOrEmpty(fullPath)) _service.FilesChanged(new[] { fullPath });
         }
 
+        /// <summary>뜻 결과에 붙일 안내. 색인이 덜 됐으면 결과가 덜 나올 수 있다고 알린다. 어느 스레드에서 불러도 된다.</summary>
+        public string SearchNote()
+        {
+            IndexSnapshot state = _service.Current;
+            bool partial = state.Status == "running" || state.Status == "planning" || state.Status == "paused" || state.Status == "stopped";
+            if (!partial || state.Waiting == 0) return null;
+            return UiText.T("색인이 끝나지 않아 뜻 결과가 덜 나올 수 있습니다 (남은 파일 " + state.Waiting + "개).",
+                            "Indexing is not finished, so some meaning results may be missing (" + state.Waiting + " files left).");
+        }
+
         /// <summary>지금 상태를 바로 보낸다(패널이 준비됐을 때).</summary>
         public void PostState()
         {

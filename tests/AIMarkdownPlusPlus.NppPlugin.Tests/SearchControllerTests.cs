@@ -1,4 +1,9 @@
+using System;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using AIMarkdownPlusPlus.Core.Indexing;
+using AIMarkdownPlusPlus.Core.Providers;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -103,6 +108,78 @@ namespace AIMarkdownPlusPlus.NppPlugin.Tests
             controller.Query("새글", 2);
 
             Assert.Single(_web.Last("search.results")["items"]);
+        }
+
+        private static Task<List<SemanticHit>> Hits(params SemanticHit[] hits)
+        {
+            return Task.FromResult(hits.ToList());
+        }
+
+        [Fact]
+        public void Meaning_results_are_merged_after_the_word_results()
+        {
+            File.WriteAllText(Path.Combine(_root, "운영.md"), "# 운영\n\n서버가 멈추면 먼저 로그를 본다.\n", new UTF8Encoding(false));
+            SearchController controller = NewController();
+            controller.Semantic = (text, cancellation) => Hits(
+                new SemanticHit("운영.md", 0.9f, new IndexedChunk { Key = "k", Start = 1, End = 3, Heading = "운영" }),
+                new SemanticHit("장애.md", 0.8f, new IndexedChunk { Key = "j", Start = 1, End = 2, Heading = "장애 대응" }));
+
+            controller.Query("장애", 3);
+
+            List<JObject> results = _web.Posts.Where(post => post.Key == "search.results").Select(post => post.Value).ToList();
+            Assert.Equal(new[] { "keyword", "merged" }, results.Select(result => (string)result["phase"]).ToArray());
+            Assert.True((bool)results[0]["pending"]);
+            Assert.False((bool)results[1]["pending"]);
+
+            JObject merged = results[1];
+            Assert.Equal(2, (int)merged["total"]);
+            JToken[] items = merged["items"].ToArray();
+            // 파일 이름에 검색어가 맞은 단어 결과가 맨 위.
+            Assert.Equal("장애.md", (string)items[0]["path"]);
+            Assert.Equal(new[] { "keyword", "semantic" }, items[0]["kinds"].Values<string>().ToArray());
+            Assert.Equal("운영.md", (string)items[1]["path"]);
+            Assert.Equal(new[] { "semantic" }, items[1]["kinds"].Values<string>().ToArray());
+            Assert.Equal("운영", (string)items[1]["heading"]);
+            Assert.Equal(3, (int)items[1]["excerpt"]["line"]);
+            Assert.Equal("서버가 멈추면 먼저 로그를 본다.", (string)items[1]["excerpt"]["text"]);
+        }
+
+        [Fact]
+        public void Without_an_index_only_word_results_are_sent()
+        {
+            SearchController controller = NewController();
+            controller.Semantic = (text, cancellation) => Task.FromResult<List<SemanticHit>>(null);
+            controller.SemanticReady = () => false;
+
+            controller.Query("장애", 1);
+
+            Assert.Equal(1, _web.Count("search.results"));
+            Assert.False((bool)_web.Last("search.results")["pending"]);
+        }
+
+        [Fact]
+        public void A_failed_meaning_search_keeps_the_word_results()
+        {
+            SearchController controller = NewController();
+            controller.Semantic = (text, cancellation) => { throw new ProviderException(ProviderErrorKind.Network); };
+
+            controller.Query("장애", 1);
+
+            JObject last = _web.Last("search.results");
+            Assert.Equal("merged", (string)last["phase"]);
+            Assert.Single(last["items"]);
+            Assert.False(string.IsNullOrEmpty((string)last["note"]));
+        }
+
+        [Fact]
+        public void Files_that_are_gone_are_left_out_of_meaning_results()
+        {
+            SearchController controller = NewController();
+            controller.Semantic = (text, cancellation) => Hits(new SemanticHit("지운 파일.md", 0.9f, new IndexedChunk { Start = 1, End = 1 }));
+
+            controller.Query("장애", 1);
+
+            Assert.DoesNotContain("지운 파일.md", _web.Last("search.results").ToString());
         }
 
         [Fact]

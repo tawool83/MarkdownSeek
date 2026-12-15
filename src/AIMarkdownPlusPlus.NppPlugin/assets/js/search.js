@@ -163,16 +163,29 @@ function renderItem(item) {
 }
 
 function renderResults(payload) {
+  // 합친 결과로 바꿀 때 키보드로 고르던 줄을 잃지 않게 한다.
+  const focused = resultList.contains(document.activeElement) ? document.activeElement : null;
+  const focusKey = focused ? `${focused.dataset.path}\n${focused.dataset.line}` : null;
+
   resultList.textContent = '';
   for (const item of payload.items || []) resultList.append(renderItem(item));
 
+  if (focusKey) {
+    const again = openables().find((node) => `${node.dataset.path}\n${node.dataset.line}` === focusKey);
+    if (again) again.focus();
+  }
+
   const count = payload.total || 0;
-  summary.textContent = count > 0 ? t('결과 {0}개', count) : '';
-  if (payload.note) summary.textContent += (summary.textContent ? ' · ' : '') + payload.note;
+  const parts = [];
+  if (count > 0) parts.push(t('결과 {0}개', count));
+  if (payload.pending) parts.push(t('뜻 검색 중...'));
+  if (payload.note) parts.push(payload.note);
+  summary.textContent = parts.join(' · ');
   summary.hidden = summary.textContent === '';
+  summary.classList.toggle('pending', payload.pending === true);
 
   if (query.value.trim() !== '') {
-    empty.textContent = count === 0 ? t('결과가 없습니다.') : '';
+    empty.textContent = count === 0 && !payload.pending ? t('결과가 없습니다.') : '';
   }
   refreshEmpty();
 }

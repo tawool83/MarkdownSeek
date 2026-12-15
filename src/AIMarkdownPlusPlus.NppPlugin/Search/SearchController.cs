@@ -4,6 +4,8 @@ using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using AIMarkdownPlusPlus.Core.Indexing;
+using AIMarkdownPlusPlus.Core.Providers;
 using AIMarkdownPlusPlus.Core.Search;
 using AIMarkdownPlusPlus.Core.Workspace;
 using AIMarkdownPlusPlus.Infrastructure.Hosting;
@@ -13,8 +15,9 @@ using AIMarkdownPlusPlus.Infrastructure.Modules;
 namespace AIMarkdownPlusPlus.Search
 {
     /// <summary>
-    /// 검색어 → 단어 검색 → 결과 목록. Design Ref: workspace-search §4, §10
+    /// 검색어 → 단어 검색 → (색인이 있으면) 뜻 검색 → 합친 결과. Design Ref: workspace-search §4, §10, §11
     ///
+    /// 단어 결과를 먼저 보내고(phase "keyword"), 뜻 검색이 끝나면 합친 목록을 다시 보낸다(phase "merged").
     /// 검색은 백그라운드에서 하고, 새 검색어가 오면 앞의 것을 취소한다. 결과는 UI 스레드에서 보낸다.
     /// 웹은 상대 경로만 보낸다. 열 때는 WorkspacePath.TryResolve로 폴더 안인지 확인한다.
     /// Query, Open, Invalidate는 UI 스레드에서 부른다.
@@ -49,10 +52,16 @@ namespace AIMarkdownPlusPlus.Search
         }
 
         /// <summary>
-        /// 단어 결과를 만든 뒤에 부른다(뜻 검색이 이어 붙는 곳). 인자: 검색 번호, 검색어, 작업 폴더, 단어 결과, 취소.
+        /// 뜻 검색(검색어 → 가까운 문서). 색인이 없으면 null을 돌려준다. 없으면 단어 검색만 한다.
         /// 백그라운드 스레드에서 불린다. Design Ref: workspace-search §11
         /// </summary>
-        public Action<int, string, WorkspacePath, KeywordResult, CancellationToken> KeywordCompleted { get; set; }
+        public Func<string, CancellationToken, Task<List<SemanticHit>>> Semantic { get; set; }
+
+        /// <summary>뜻 검색을 할 수 있는가(색인이 있다). 단어 결과에 "뜻 검색 중"을 붙일지 정한다.</summary>
+        public Func<bool> SemanticReady { get; set; }
+
+        /// <summary>합친 결과에 붙일 안내(예: 색인 중이라 뜻 결과가 덜 나올 수 있다). 없으면 null.</summary>
+        public Func<string> SemanticNote { get; set; }
 
         /// <summary>검색어를 받았다. id가 가장 큰 것만 결과를 보낸다.</summary>
         public void Query(string text, int id)
@@ -86,13 +95,15 @@ namespace AIMarkdownPlusPlus.Search
                     string note = result.Total > result.Hits.Count
                         ? UiText.T("앞의 {0}개만 보여 줍니다.", "Showing the first {0}.").Replace("{0}", result.Hits.Count.ToString())
                         : null;
+                    Func<string, CancellationToken, Task<List<SemanticHit>>> semantic = Semantic;
+                    Func<bool> ready = SemanticReady;
+                    bool pending = semantic != null && (ready == null || ready());
                     _context.Ui.Post(() =>
                     {
-                        if (id == _latestId && !cancellation.IsCancellationRequested) PostResults(id, "keyword", items, result.Total, note);
+                        if (id == _latestId && !cancellation.IsCancellationRequested) PostResults(id, "keyword", items, result.Total, note, pending);
                     });
 
-                    Action<int, string, WorkspacePath, KeywordResult, CancellationToken> next = KeywordCompleted;
-                    if (next != null) next(id, text, workspace, result, cancellation.Token);
+                    if (pending) SearchByMeaning(id, text, query, files, result, semantic, cancellation.Token);
                 }
                 catch (OperationCanceledException)
                 {
@@ -105,6 +116,82 @@ namespace AIMarkdownPlusPlus.Search
                         if (id == _latestId) PostResults(id, "keyword", new object[0], 0, UiText.T("검색하지 못했습니다.", "The search failed."));
                     });
                 }
+            });
+        }
+
+        /// <summary>뜻 검색을 하고 단어 결과와 합쳐 보낸다. 백그라운드 스레드.</summary>
+        private void SearchByMeaning(
+            int id, string text, KeywordQuery query, List<WorkspaceFile> files, KeywordResult keyword,
+            Func<string, CancellationToken, Task<List<SemanticHit>>> semantic, CancellationToken cancellation)
+        {
+            Stopwatch clock = Stopwatch.StartNew();
+            List<SemanticHit> hits;
+            string failure = null;
+            try
+            {
+                hits = semantic(text.Trim(), cancellation).GetAwaiter().GetResult();
+            }
+            catch (ProviderException ex)
+            {
+                Logger.Warn("Meaning search failed: " + ex.Kind + (ex.StatusCode.HasValue ? " (HTTP " + ex.StatusCode + ")" : ""));
+                hits = null;
+                failure = UiText.T("뜻 검색을 하지 못해 단어 결과만 보여 줍니다.", "Meaning search failed, so only word results are shown.");
+            }
+            cancellation.ThrowIfCancellationRequested();
+
+            if (hits == null)
+            {
+                // 색인이 없거나 실패했다. 단어 결과를 그대로 두고 "뜻 검색 중"만 거둔다.
+                object[] keywordItems = keyword.Hits.Select(hit => (object)Item(hit, new[] { "keyword" }, null, null)).ToArray();
+                _context.Ui.Post(() =>
+                {
+                    if (id == _latestId && !cancellation.IsCancellationRequested) PostResults(id, "merged", keywordItems, keyword.Total, failure);
+                });
+                return;
+            }
+
+            var byPath = new Dictionary<string, WorkspaceFile>(StringComparer.OrdinalIgnoreCase);
+            foreach (WorkspaceFile file in files) byPath[file.RelativePath] = file;
+            // 색인에는 있지만 지금은 없는 파일(지웠는데 아직 반영 전)은 뺀다.
+            hits = hits.Where(hit => byPath.ContainsKey(hit.Path)).ToList();
+
+            List<MergedHit> merged = ResultMerger.Merge(keyword.Hits, hits);
+            var items = new List<object>();
+            foreach (MergedHit hit in merged)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                var kinds = new List<string>();
+                if (hit.Keyword != null) kinds.Add("keyword");
+                if (hit.Semantic != null) kinds.Add("semantic");
+
+                WorkspaceFile file = hit.Keyword != null ? hit.Keyword.File : byPath[hit.Path];
+                IReadOnlyList<SearchLine> lines = hit.Keyword != null ? hit.Keyword.Lines : null;
+                string heading = null;
+                SearchLine excerpt = null;
+                if (hit.Semantic != null && (lines == null || lines.Count == 0))
+                {
+                    // 단어가 맞은 줄이 없으면 뜻이 가까운 조각을 보여 준다.
+                    heading = string.IsNullOrEmpty(hit.Semantic.Chunk.Heading) ? null : hit.Semantic.Chunk.Heading;
+                    excerpt = ResultMerger.Excerpt(_cache.Get(file), hit.Semantic.Chunk, query.Terms);
+                }
+                items.Add(Item(file, kinds.ToArray(), lines, heading, excerpt));
+            }
+
+            int total = keyword.Total + merged.Count(hit => hit.Keyword == null);
+            Func<string> noteSource = SemanticNote;
+            string note = noteSource == null ? null : noteSource();
+            if (keyword.Total > keyword.Hits.Count)
+            {
+                string limited = UiText.T("단어 결과는 앞의 {0}개만 합쳤습니다.", "Only the first {0} word results were merged.").Replace("{0}", keyword.Hits.Count.ToString());
+                note = note == null ? limited : note + " " + limited;
+            }
+
+            // 검색어와 경로는 남기지 않는다. Design Ref: workspace-search §12
+            Logger.Info("Meaning search: hits=" + hits.Count + ", merged=" + merged.Count + ", ms=" + clock.ElapsedMilliseconds);
+            object[] array = items.ToArray();
+            _context.Ui.Post(() =>
+            {
+                if (id == _latestId && !cancellation.IsCancellationRequested) PostResults(id, "merged", array, total, note);
             });
         }
 
@@ -182,10 +269,11 @@ namespace AIMarkdownPlusPlus.Search
             };
         }
 
-        internal void PostResults(int id, string phase, object[] items, int total, string note)
+        /// <param name="pending">뜻 검색이 이어진다(웹이 "뜻 검색 중"을 보인다).</param>
+        internal void PostResults(int id, string phase, object[] items, int total, string note, bool pending = false)
         {
             if (!_context.Web.IsReady) return;
-            _context.Web.Post("search.results", new { id, phase, items, total, note });
+            _context.Web.Post("search.results", new { id, phase, items, total, note, pending });
         }
 
         /// <summary>지금 검색 번호. 늦게 온 결과를 버릴 때 쓴다(UI 스레드).</summary>

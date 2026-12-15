@@ -50,6 +50,9 @@ namespace AIMarkdownPlusPlus.Search
             {
                 _index = new IndexController(context, _createIndex(), _createWatcher);
                 _workspace.BeforeChange = _index.BeforeWorkspaceChange;
+                _search.Semantic = _index.Service.SearchAsync;
+                _search.SemanticReady = () => _index.Service.Current.Searchable;
+                _search.SemanticNote = _index.SearchNote;
                 _workspace.Changed += _index.OnWorkspaceChanged;
                 _index.FilesChanged += paths =>
                 {

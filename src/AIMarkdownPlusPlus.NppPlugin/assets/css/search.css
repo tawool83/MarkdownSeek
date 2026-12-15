@@ -343,3 +343,8 @@ body {
 .index-files li {
   overflow-wrap: anywhere;
 }
+
+/* 뜻 검색이 이어지는 동안. */
+.summary.pending {
+  font-style: italic;
+}
