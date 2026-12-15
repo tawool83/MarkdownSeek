@@ -3,15 +3,18 @@
   Installs (or removes) the built plugin in a Notepad++ installation.
 
 .DESCRIPTION
-  Builds the solution (Release) and copies dist\AIMarkdownPlusPlus to <NppDir>\plugins\AIMarkdownPlusPlus,
+  Builds the solution (Release) and copies dist\MarkdownSeek to <NppDir>\plugins\MarkdownSeek,
   replacing an older copy. -NoBuild skips the build and installs the dist folder as it is (for example on a
   PC without the .NET SDK, where only the dist folder was copied).
 
   Notepad++ must be closed: it keeps the plugin DLLs locked while it runs.
   Installing under "C:\Program Files" needs an elevated (administrator) PowerShell.
 
+  The plugin was called AIMarkdownPlusPlus before; an installed copy under that name is removed, and its settings
+  are moved to the new config folder the first time the plugin starts.
+
   Settings, the log and the WebView2 profile live in the Notepad++ plugin config folder
-  (%APPDATA%\Notepad++\plugins\config\AIMarkdownPlusPlus for an installed Notepad++).
+  (%APPDATA%\Notepad++\plugins\config\MarkdownSeek for an installed Notepad++).
   This script leaves them alone, also with -Uninstall.
 
   Keep this file ASCII-only: Windows PowerShell 5.1 reads a BOM-less script as ANSI.
@@ -39,11 +42,13 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$pluginName = 'AIMarkdownPlusPlus'
+$pluginName = 'MarkdownSeek'
 $repoRoot = Split-Path $PSScriptRoot -Parent
 $dist = Join-Path $repoRoot "dist\$pluginName"
 $exe = Join-Path $NppDir 'notepad++.exe'
 $target = Join-Path $NppDir "plugins\$pluginName"
+# The plugin was called AIMarkdownPlusPlus before. Both would load side by side, so the old one is removed.
+$legacyTarget = Join-Path $NppDir 'plugins\AIMarkdownPlusPlus'
 
 if (-not (Test-Path $exe)) { throw "notepad++.exe not found in $NppDir. Pass the folder with -NppDir." }
 
@@ -64,12 +69,16 @@ if (-not $Uninstall) {
         if ($LASTEXITCODE -ne 0) { throw "The build failed (exit code $LASTEXITCODE). Nothing was installed." }
     }
     if (-not (Test-Path (Join-Path $dist "$pluginName.dll"))) {
-        throw "Build output not found: $dist. Run 'dotnet build AIMarkdownPlusPlus.sln -c Release' first."
+        throw "Build output not found: $dist. Run 'dotnet build MarkdownSeek.sln -c Release' first."
     }
 }
 
 try {
     if (Test-Path $target) { Remove-Item $target -Recurse -Force }
+    if (Test-Path $legacyTarget) {
+        Remove-Item $legacyTarget -Recurse -Force
+        Write-Host "Removed the previous version (AIMarkdownPlusPlus) from $legacyTarget"
+    }
 
     if ($Uninstall) {
         Write-Host "Removed $target"
@@ -86,4 +95,4 @@ catch [System.UnauthorizedAccessException] {
 # ProductVersion looks like "0.1.0+<commit>"; show the version part only.
 $version = ((Get-Item (Join-Path $target "$pluginName.dll")).VersionInfo.ProductVersion -split '\+')[0]
 Write-Host "Installed $pluginName $version to $target"
-Write-Host 'Start Notepad++ and open Plugins > AIMarkdownPlusPlus.'
+Write-Host 'Start Notepad++ and open Plugins > MarkdownSeek.'

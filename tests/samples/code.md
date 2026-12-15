@@ -13,7 +13,7 @@ Get-ChildItem -Recurse -Filter *.md | Select-Object -First 5
 ```
 
 ```json
-{ "name": "AIMarkdownPlusPlus", "enabled": true, "count": 3 }
+{ "name": "MarkdownSeek", "enabled": true, "count": 3 }
 ```
 
 ```csharp

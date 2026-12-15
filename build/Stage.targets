@@ -1,6 +1,6 @@
 <Project>
 
-  <!-- Design Ref: §2.5 — 빌드 결과를 dist/AIMarkdownPlusPlus/ 에 배포 형태로 모은다.
+  <!-- Design Ref: §2.5 — 빌드 결과를 dist/MarkdownSeek/ 에 배포 형태로 모은다.
        이 폴더를 통째로 Notepad++의 plugins 폴더에 복사하면 설치가 끝난다. -->
 
   <PropertyGroup>

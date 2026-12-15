@@ -1,4 +1,4 @@
-# AIMarkdownPlusPlus
+# MarkdownSeek
 
 *[English](README.md) · 한국어*
 
@@ -26,7 +26,7 @@ Notepad++에서 Markdown을 미리 보고, 작업 폴더의 문서를 단어와 
 
 **작업 폴더 검색**
 
-- 검색 패널은 미리보기와 따로 뜬다(**플러그인 > AIMarkdownPlusPlus > 검색 열기/닫기**). 처음에는 아래쪽에 붙고, 끌어서 옮기면 Notepad++가 그 자리를 기억한다.
+- 검색 패널은 미리보기와 따로 뜬다(**플러그인 > MarkdownSeek > 검색 열기/닫기**). 처음에는 아래쪽에 붙고, 끌어서 옮기면 Notepad++가 그 자리를 기억한다.
 - 작업 폴더는 하나만 쓴다. 메뉴의 **작업 폴더 지정...**, **현재 문서의 폴더를 작업 폴더로**, 또는 검색 패널의 버튼으로 정한다. 자주 바뀌는 값이라 설정 창에는 두지 않는다.
   지정한 폴더는 Notepad++의 "폴더를 작업 영역으로" 창에 열리고, 검색 패널에 폴더 이름과 문서 수가 나온다.
 - 검색할 파일은 설정 창 "검색" 탭의 "검색할 확장자"로 정한다(기본 md, markdown, txt, sql).
@@ -80,6 +80,10 @@ ollama pull bge-m3
 
 ### 이전 버전에서 올라온 경우
 
+이 플러그인의 이전 이름은 **AIMarkdownPlusPlus**다. `install.ps1`은 그 이름으로 설치된 플러그인 폴더를 지운다(둘 다 있으면 둘 다 뜬다).
+처음 켤 때 이전 설정 폴더(`...\config\AIMarkdownPlusPlus\`)의 `settings.json`, `index\`, `samples\`를 새 폴더(`...\config\MarkdownSeek\`)로 복사한다.
+이전 폴더는 그대로 두므로, 옮겨진 것을 확인한 뒤 지워도 된다. 도킹 패널의 자리는 새로 정해진다.
+
 AI 채팅 기능은 없어졌다. 채팅 설정(공급자, 모델, Claude 키)은 읽지 않고, "AI가 읽을 확장자"는 "검색할 확장자"로 옮겨진다.
 이전 버전이 남긴 `chats\`(대화 기록, 암호화하지 않은 JSON)와 `backups\`(변경안 적용 전 원본)는 지우지 않고 그대로 둔다.
 필요 없으면 설정 폴더에서 직접 지워도 된다. 플러그인은 더 이상 이 폴더들을 쓰지 않는다.
@@ -101,11 +105,11 @@ AI 채팅 기능은 없어졌다. 채팅 설정(공급자, 모델, Claude 키)�
 .NET SDK 9 이상만 있으면 된다. Visual Studio는 필요 없다.
 
 ```powershell
-dotnet build AIMarkdownPlusPlus.sln -c Release
-dotnet test AIMarkdownPlusPlus.sln -c Release --no-build
+dotnet build MarkdownSeek.sln -c Release
+dotnet test MarkdownSeek.sln -c Release --no-build
 ```
 
-빌드가 끝나면 `dist\AIMarkdownPlusPlus\`에 배포 폴더가 만들어진다. 설치만 하려면 이 단계는 건너뛰어도 된다(설치 스크립트가 빌드한다).
+빌드가 끝나면 `dist\MarkdownSeek\`에 배포 폴더가 만들어진다. 설치만 하려면 이 단계는 건너뛰어도 된다(설치 스크립트가 빌드한다).
 솔루션 파일 이름을 꼭 적는다. 폴더만 지정하면 빌드 대상을 찾지 못할 수 있다.
 
 ## 설치
@@ -120,23 +124,23 @@ Notepad++를 닫고 실행한다. 스크립트가 먼저 Release로 빌드한 �
 .\scripts\install.ps1 -Uninstall                    # 제거 (설정과 로그는 남는다)
 ```
 
-직접 하려면 `dist\AIMarkdownPlusPlus` 폴더를 통째로 Notepad++의 `plugins` 폴더에 복사한다.
+직접 하려면 `dist\MarkdownSeek` 폴더를 통째로 Notepad++의 `plugins` 폴더에 복사한다.
 
-설치한 뒤 Notepad++의 **플러그인 > AIMarkdownPlusPlus > 미리보기 열기/닫기**(또는 **검색 열기/닫기**)로 연다.
+설치한 뒤 Notepad++의 **플러그인 > MarkdownSeek > 미리보기 열기/닫기**(또는 **검색 열기/닫기**)로 연다.
 기본 단축키는 없다. 필요하면 Notepad++의 단축키 설정에서 지정한다.
 
 ## 설정과 로그
 
 | 파일 | 위치 |
 |------|------|
-| 설정 | `%APPDATA%\Notepad++\plugins\config\AIMarkdownPlusPlus\settings.json` |
+| 설정 | `%APPDATA%\Notepad++\plugins\config\MarkdownSeek\settings.json` |
 | 로그 | 같은 폴더의 `plugin.log` (1MB를 넘으면 `plugin.log.1`로 한 번 넘긴다) |
 | WebView2 프로필 | 같은 폴더의 `WebView2\` |
 | 문법 예시 사본 | 같은 폴더의 `samples\` |
 | 뜻 검색 색인 | 같은 폴더의 `index\<폴더마다 하나>\` (`manifest.json`, `vectors.bin`) |
 | 이전 버전의 대화 기록, 원본 사본 | 같은 폴더의 `chats\`, `backups\` (지금은 쓰지 않는다. 지워도 된다) |
 
-포터블 Notepad++에서는 `<Notepad++ 폴더>\plugins\Config\AIMarkdownPlusPlus\`다.
+포터블 Notepad++에서는 `<Notepad++ 폴더>\plugins\Config\MarkdownSeek\`다.
 설정은 메뉴의 **설정...** 에서 바꾼다. 개발자 도구(`DevToolsEnabled`)만 `settings.json`을 직접 고쳐서 켠다.
 
 ## 확인
@@ -144,7 +148,7 @@ Notepad++를 닫고 실행한다. 스크립트가 먼저 Release로 빌드한 �
 ### 자동
 
 ```powershell
-dotnet test AIMarkdownPlusPlus.sln -c Release --no-build
+dotnet test MarkdownSeek.sln -c Release --no-build
 .\scripts\smoke-test.ps1 -NppDir <포터블 Notepad++ 폴더>
 .\scripts\smoke-test.ps1 -NppDir <포터블 Notepad++ 폴더> -Semantic
 ```
@@ -170,8 +174,8 @@ dotnet test AIMarkdownPlusPlus.sln -c Release --no-build
 .\scripts\smoke-test.ps1 -NppDir <폴더> -SettingsJson '{"WorkFolder":"C:\\no-such-folder\\x"}' -Expect 'Search rendered: state=missing'
 ```
 
-화면을 직접 보려면 환경 변수 `AIMDPP_SMOKE=1`, `AIMDPP_SMOKE_HOLD=1`을 주고 포터블 Notepad++를 `-multiInst`로 띄운다.
-확인이 끝나도 닫히지 않는다. `AIMDPP_SMOKE_COMMAND=search.useCurrentFolder`를 더하면 그 명령까지 실행한다.
+화면을 직접 보려면 환경 변수 `MDSEEK_SMOKE=1`, `MDSEEK_SMOKE_HOLD=1`을 주고 포터블 Notepad++를 `-multiInst`로 띄운다.
+확인이 끝나도 닫히지 않는다. `MDSEEK_SMOKE_COMMAND=search.useCurrentFolder`를 더하면 그 명령까지 실행한다.
 포터블 Notepad++는 항상 `-multiInst`로 띄운다. 빼면 명령이 사용 중인 Notepad++ 창으로 넘어간다.
 
 ### 직접 눌러 봐야 하는 것
@@ -247,14 +251,14 @@ dotnet test AIMarkdownPlusPlus.sln -c Release --no-build
 ## 구조
 
 ```
-src/AIMarkdownPlusPlus.NppPlugin/   플러그인 (.NET Framework 4.8, x64)
+src/MarkdownSeek.NppPlugin/   플러그인 (.NET Framework 4.8, x64)
   PluginEntry.cs, PluginRoot.cs     Notepad++ 진입점과 조립 지점
   Infrastructure/                   Notepad++ 연동, WebView2 호스트, 패널, 메시지 라우터, 설정, Markdown 변환
   Viewer/                           미리보기 패널: 렌더링, 스크롤 동기화, 내보내기
   Search/                           검색 패널: 작업 폴더(WorkspaceController), 검색과 결과 합치기(SearchController),
                                     색인 연결과 상태(IndexController), 임베딩 연결 확인(EmbeddingProbe)
   assets/                           패널에 뜨는 웹 페이지 (index.html, search.html, CSS, JS, highlight.js)
-src/AIMarkdownPlusPlus.Core/        Workspace/: 작업 폴더의 경로 검사, 파일 세기와 목록
+src/MarkdownSeek.Core/        Workspace/: 작업 폴더의 경로 검사, 파일 세기와 목록
                                     Search/: 검색어, 내용 캐시, 단어 검색, 결과 합치기(RRF)
                                     Indexing/: 조각 나누기, 내용 열쇠, 벡터 저장, 바뀐 것 판정, 색인 작업, 폴더 감시, 임베딩 클라이언트
                                     Providers/: HTTP 전송(HttpSender)과 오류 분류

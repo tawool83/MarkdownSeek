@@ -2,7 +2,7 @@
 
 > Notepad++에서 이 파일을 열고 미리보기를 켠 채로 쓰면 편하다.
 > 확인한 항목은 편집기에서 `- [ ]`를 `- [x]`로 바꾼다. 미리보기는 체크 표시로 보여 준다(미리보기에서 누르는 것은 안 된다).
-> 문제가 있으면 항목 아래에 `  - 문제: ...`처럼 적어 둔다. 로그는 `%APPDATA%\Notepad++\plugins\config\AIMarkdownPlusPlus\plugin.log`다.
+> 문제가 있으면 항목 아래에 `  - 문제: ...`처럼 적어 둔다. 로그는 `%APPDATA%\Notepad++\plugins\config\MarkdownSeek\plugin.log`다.
 
 - 확인한 날:
 - Notepad++ 버전:
@@ -13,7 +13,7 @@
 
 - [ ] Notepad++를 닫고 관리자 PowerShell에서 `.\scripts\install.ps1`을 실행하면 빌드 후 설치된다
 - [ ] 이전 버전이 설치된 상태에서 다시 설치해도 설정(테마, 작업 폴더 등)이 그대로다
-- [ ] Notepad++를 켜면 오류 창 없이 **플러그인 > AIMarkdownPlusPlus** 메뉴가 보인다
+- [ ] Notepad++를 켜면 오류 창 없이 **플러그인 > MarkdownSeek** 메뉴가 보인다
 - [ ] **정보**에 버전과 라이브러리 목록이 나온다
 - [ ] `.\scripts\install.ps1 -Uninstall`로 지우면 메뉴가 사라지고, 다시 설치하면 설정이 남아 있다
 
