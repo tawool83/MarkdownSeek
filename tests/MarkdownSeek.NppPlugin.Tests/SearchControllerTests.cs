@@ -120,7 +120,7 @@ namespace MarkdownSeek.NppPlugin.Tests
         {
             File.WriteAllText(Path.Combine(_root, "운영.md"), "# 운영\n\n서버가 멈추면 먼저 로그를 본다.\n", new UTF8Encoding(false));
             SearchController controller = NewController();
-            controller.Semantic = (text, cancellation) => Hits(
+            controller.Semantic = (text, scored, cancellation) => Hits(
                 new SemanticHit("운영.md", 0.9f, new IndexedChunk { Key = "k", Start = 1, End = 3, Heading = "운영" }),
                 new SemanticHit("장애.md", 0.8f, new IndexedChunk { Key = "j", Start = 1, End = 2, Heading = "장애 대응" }));
 
@@ -134,21 +134,56 @@ namespace MarkdownSeek.NppPlugin.Tests
             JObject merged = results[1];
             Assert.Equal(2, (int)merged["total"]);
             JToken[] items = merged["items"].ToArray();
-            // 파일 이름에 검색어가 맞은 단어 결과가 맨 위.
-            Assert.Equal("장애.md", (string)items[0]["path"]);
-            Assert.Equal(new[] { "keyword", "semantic" }, items[0]["kinds"].Values<string>().ToArray());
-            Assert.Equal("운영.md", (string)items[1]["path"]);
-            Assert.Equal(new[] { "semantic" }, items[1]["kinds"].Values<string>().ToArray());
-            Assert.Equal("운영", (string)items[1]["heading"]);
-            Assert.Equal(3, (int)items[1]["excerpt"]["line"]);
-            Assert.Equal("서버가 멈추면 먼저 로그를 본다.", (string)items[1]["excerpt"]["text"]);
+            // 뜻 유사도 내림차순. 유사도가 결과마다 붙는다.
+            Assert.Equal("운영.md", (string)items[0]["path"]);
+            Assert.Equal(0.9, (double)items[0]["similarity"], 3);
+            Assert.Equal(new[] { "semantic" }, items[0]["kinds"].Values<string>().ToArray());
+            Assert.Equal("운영", (string)items[0]["heading"]);
+            Assert.Equal(3, (int)items[0]["excerpt"]["line"]);
+            Assert.Equal("서버가 멈추면 먼저 로그를 본다.", (string)items[0]["excerpt"]["text"]);
+            Assert.Equal("장애.md", (string)items[1]["path"]);
+            Assert.Equal(0.8, (double)items[1]["similarity"], 3);
+            Assert.Equal(new[] { "keyword", "semantic" }, items[1]["kinds"].Values<string>().ToArray());
+        }
+
+        [Fact]
+        public void Word_results_outside_the_meaning_range_still_get_a_similarity_and_are_sorted_by_it()
+        {
+            File.WriteAllText(Path.Combine(_root, "운영.md"), "# 운영\n\n장애가 나면 로그를 본다.\n", new UTF8Encoding(false));
+            SearchController controller = NewController();
+            List<string> asked = null;
+            controller.Semantic = (text, scored, cancellation) =>
+            {
+                asked = scored.ToList();
+                return Hits(
+                    new SemanticHit("운영.md", 0.7f, new IndexedChunk { Key = "k", Start = 1, End = 3 }),
+                    new SemanticHit("장애.md", 0.4f, new IndexedChunk { Key = "j", Start = 1, End = 2 }, inRange: false));
+            };
+
+            controller.Query("장애", 1);
+
+            Assert.Contains("장애.md", asked);
+            JToken[] items = _web.Last("search.results")["items"].ToArray();
+            Assert.Equal(new[] { "운영.md", "장애.md" }, items.Select(item => (string)item["path"]).ToArray());
+            // 범위 밖이면 "뜻" 표시는 없지만 유사도는 있다.
+            Assert.Equal(new[] { "keyword" }, items[1]["kinds"].Values<string>().ToArray());
+            Assert.Equal(0.4, (double)items[1]["similarity"], 3);
+            Assert.Equal(2, (int)_web.Last("search.results")["total"]);
+        }
+
+        [Fact]
+        public void Word_results_have_no_similarity_before_the_meaning_search()
+        {
+            NewController().Query("장애", 1);
+
+            Assert.Equal(JTokenType.Null, _web.Last("search.results")["items"][0]["similarity"].Type);
         }
 
         [Fact]
         public void Without_an_index_only_word_results_are_sent()
         {
             SearchController controller = NewController();
-            controller.Semantic = (text, cancellation) => Task.FromResult<List<SemanticHit>>(null);
+            controller.Semantic = (text, scored, cancellation) => Task.FromResult<List<SemanticHit>>(null);
             controller.SemanticReady = () => false;
 
             controller.Query("장애", 1);
@@ -161,7 +196,7 @@ namespace MarkdownSeek.NppPlugin.Tests
         public void A_failed_meaning_search_keeps_the_word_results()
         {
             SearchController controller = NewController();
-            controller.Semantic = (text, cancellation) => { throw new ProviderException(ProviderErrorKind.Network); };
+            controller.Semantic = (text, scored, cancellation) => { throw new ProviderException(ProviderErrorKind.Network); };
 
             controller.Query("장애", 1);
 
@@ -175,11 +210,31 @@ namespace MarkdownSeek.NppPlugin.Tests
         public void Files_that_are_gone_are_left_out_of_meaning_results()
         {
             SearchController controller = NewController();
-            controller.Semantic = (text, cancellation) => Hits(new SemanticHit("지운 파일.md", 0.9f, new IndexedChunk { Start = 1, End = 1 }));
+            controller.Semantic = (text, scored, cancellation) => Hits(new SemanticHit("지운 파일.md", 0.9f, new IndexedChunk { Start = 1, End = 1 }));
 
             controller.Query("장애", 1);
 
             Assert.DoesNotContain("지운 파일.md", _web.Last("search.results").ToString());
+        }
+
+        [Fact]
+        public void The_range_picked_in_the_search_panel_is_saved_and_sent_back()
+        {
+            var module = new SearchModule();
+            module.Initialize(new ModuleContext(
+                _host, new W.FakeEditor(), _web, new W.FakePage(), _settings, new W.FakeClipboard(), _dialogs, new W.FakeUi()));
+            _settings.Changed += module.OnSettingsChanged;
+
+            _web.Send("search.setRange", new { range = "narrow" });
+
+            Assert.Equal("narrow", _settings.Current.SemanticRange);
+            Assert.Equal("narrow", (string)_web.Last("search.range")["value"]);
+            // 색인이 없으면(뜻 검색을 못 하면) 선택 칸을 숨긴다.
+            Assert.False((bool)_web.Last("search.range")["available"]);
+
+            // 직접 지정 값은 웹에서 바꾸지 않는다(설정 창에서만).
+            _web.Send("search.setRange", new { range = "custom" });
+            Assert.Equal("narrow", _settings.Current.SemanticRange);
         }
 
         [Fact]

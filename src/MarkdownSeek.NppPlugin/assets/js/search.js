@@ -12,6 +12,7 @@ const query = document.getElementById('query');
 const empty = document.getElementById('empty');
 const resultList = document.getElementById('result-list');
 const summary = document.getElementById('summary');
+const range = document.getElementById('range');
 
 /** 글자를 칠 때마다 보내지 않고 잠깐 멈췄을 때 보낸다. */
 const QUERY_DELAY_MS = 250;
@@ -147,6 +148,11 @@ function renderItem(item) {
   const firstLine = item.lines.length > 0 ? item.lines[0].line : (item.excerpt ? item.excerpt.line : 0);
   const head = openable(element('div', 'result-head'), item.path, firstLine);
   head.append(element('span', 'result-name', item.name), element('span', 'result-kind', kindText(item.kinds)));
+  if (typeof item.similarity === 'number') {
+    const score = element('span', 'result-score', t('유사도 {0}', item.similarity.toFixed(3)));
+    score.title = t('질문과 뜻이 가까운 정도 (높을수록 가까움)');
+    head.append(score);
+  }
   head.title = item.path;
   li.append(head);
   if (item.folder) li.append(element('div', 'result-folder', item.folder));
@@ -201,6 +207,23 @@ function openTarget(node) {
 function openables() {
   return Array.from(resultList.querySelectorAll('.openable'));
 }
+
+// ── 뜻 결과 범위 ─────────────────────────────────────────────────────────
+
+function renderRange(payload) {
+  range.hidden = payload.available !== true;
+  const custom = range.querySelector('option[value="custom"]');
+  custom.hidden = payload.value !== 'custom';
+  custom.textContent = t('직접 ({0}, {1}개)', Number(payload.gap).toFixed(2), payload.max);
+  range.value = payload.value;
+}
+
+range.addEventListener('change', () => {
+  // 설정을 바꾸고 같은 검색어로 바로 다시 찾는다. 메시지는 보낸 순서대로 처리된다.
+  post('search.setRange', { range: range.value });
+  if (queryTimer) clearTimeout(queryTimer);
+  if (query.value.trim() !== '') sendQuery();
+});
 
 query.addEventListener('input', () => {
   if (queryTimer) clearTimeout(queryTimer);
@@ -285,6 +308,8 @@ on('search.workspace', (payload) => {
   refreshEmpty();
   report();
 });
+
+on('search.range', renderRange);
 
 on('search.notice', (payload) => {
   noticeText.textContent = payload.text || '';

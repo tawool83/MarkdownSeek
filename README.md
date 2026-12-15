@@ -50,8 +50,13 @@ and by their meaning. Meaning search uses a local embedding model (Ollama and th
   into chunks and indexed by an embedding server, so documents with a similar meaning are found even when the words
   differ. Word results appear first; when the meaning search finishes, the list is replaced by the merged results.
   Each result is marked `words`, `meaning` or `words · meaning`.
-- Meaning results show only documents scoring close to the best one. If unrelated documents show up, set "Meaning
-  results" on the Search tab to Narrow; if the one you want is missing, set it to Wide (the index is not rebuilt).
+- When the meaning search finishes, each result shows its **similarity** to the query (higher is closer) and the list
+  is sorted by it. Word-only results get a similarity too if they are indexed; documents not indexed yet come last
+  without one.
+- Meaning results show only documents whose similarity is close to the best one. The **Narrow / Normal / Wide** list
+  next to the search box searches again right away. Narrow it when unrelated documents show up, widen it when the one
+  you want is missing. The exact numbers (similarity gap, max documents) can be set under "Meaning results" on the
+  Search tab of the settings. The index is not rebuilt.
 - Click a result, or pick it with ↓/↑ and press Enter, to open that file at that line. Esc clears the query.
 
 **Index**

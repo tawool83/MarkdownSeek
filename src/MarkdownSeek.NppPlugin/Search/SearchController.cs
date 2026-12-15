@@ -55,7 +55,7 @@ namespace MarkdownSeek.Search
         /// 뜻 검색(검색어 → 가까운 문서). 색인이 없으면 null을 돌려준다. 없으면 단어 검색만 한다.
         /// 백그라운드 스레드에서 불린다. Design Ref: workspace-search §11
         /// </summary>
-        public Func<string, CancellationToken, Task<List<SemanticHit>>> Semantic { get; set; }
+        public Func<string, IEnumerable<string>, CancellationToken, Task<List<SemanticHit>>> Semantic { get; set; }
 
         /// <summary>뜻 검색을 할 수 있는가(색인이 있다). 단어 결과에 "뜻 검색 중"을 붙일지 정한다.</summary>
         public Func<bool> SemanticReady { get; set; }
@@ -95,7 +95,7 @@ namespace MarkdownSeek.Search
                     string note = result.Total > result.Hits.Count
                         ? UiText.T("앞의 {0}개만 보여 줍니다.", "Showing the first {0}.").Replace("{0}", result.Hits.Count.ToString())
                         : null;
-                    Func<string, CancellationToken, Task<List<SemanticHit>>> semantic = Semantic;
+                    Func<string, IEnumerable<string>, CancellationToken, Task<List<SemanticHit>>> semantic = Semantic;
                     Func<bool> ready = SemanticReady;
                     bool pending = semantic != null && (ready == null || ready());
                     _context.Ui.Post(() =>
@@ -122,14 +122,15 @@ namespace MarkdownSeek.Search
         /// <summary>뜻 검색을 하고 단어 결과와 합쳐 보낸다. 백그라운드 스레드.</summary>
         private void SearchByMeaning(
             int id, string text, KeywordQuery query, List<WorkspaceFile> files, KeywordResult keyword,
-            Func<string, CancellationToken, Task<List<SemanticHit>>> semantic, CancellationToken cancellation)
+            Func<string, IEnumerable<string>, CancellationToken, Task<List<SemanticHit>>> semantic, CancellationToken cancellation)
         {
             Stopwatch clock = Stopwatch.StartNew();
             List<SemanticHit> hits;
             string failure = null;
             try
             {
-                hits = semantic(text.Trim(), cancellation).GetAwaiter().GetResult();
+                // 단어로 맞은 문서도 유사도를 재어 모든 결과에 점수를 붙인다.
+                hits = semantic(text.Trim(), keyword.Hits.Select(hit => hit.File.RelativePath).ToList(), cancellation).GetAwaiter().GetResult();
             }
             catch (ProviderException ex)
             {
@@ -155,7 +156,8 @@ namespace MarkdownSeek.Search
             // 색인에는 있지만 지금은 없는 파일(지웠는데 아직 반영 전)은 뺀다.
             hits = hits.Where(hit => byPath.ContainsKey(hit.Path)).ToList();
 
-            List<MergedHit> merged = ResultMerger.Merge(keyword.Hits, hits);
+            List<SemanticHit> inRange = hits.Where(hit => hit.InRange).ToList();
+            List<MergedHit> merged = ResultMerger.OrderBySimilarity(ResultMerger.Merge(keyword.Hits, inRange), hits);
             var items = new List<object>();
             foreach (MergedHit hit in merged)
             {
@@ -174,7 +176,7 @@ namespace MarkdownSeek.Search
                     heading = string.IsNullOrEmpty(hit.Semantic.Chunk.Heading) ? null : hit.Semantic.Chunk.Heading;
                     excerpt = ResultMerger.Excerpt(_cache.Get(file), hit.Semantic.Chunk, query.Terms);
                 }
-                items.Add(Item(file, kinds.ToArray(), lines, heading, excerpt));
+                items.Add(Item(file, kinds.ToArray(), lines, heading, excerpt, hit.Similarity));
             }
 
             int total = keyword.Total + merged.Count(hit => hit.Keyword == null);
@@ -188,9 +190,9 @@ namespace MarkdownSeek.Search
 
             // 검색어와 경로는 남기지 않는다. Design Ref: workspace-search §12
             // 점수는 범위 설정을 맞출 때 본다(글은 남기지 않는다).
-            string scores = hits.Count == 0 ? "" : string.Format(System.Globalization.CultureInfo.InvariantCulture,
-                ", top={0:0.000}, lowest={1:0.000}", hits[0].Score, hits[hits.Count - 1].Score);
-            Logger.Info("Meaning search: hits=" + hits.Count + scores + ", merged=" + merged.Count + ", ms=" + clock.ElapsedMilliseconds);
+            string scores = inRange.Count == 0 ? "" : string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                ", top={0:0.000}, lowest={1:0.000}", inRange[0].Score, inRange[inRange.Count - 1].Score);
+            Logger.Info("Meaning search: hits=" + inRange.Count + scores + ", scored=" + (hits.Count - inRange.Count) + ", merged=" + merged.Count + ", ms=" + clock.ElapsedMilliseconds);
             object[] array = items.ToArray();
             _context.Ui.Post(() =>
             {
@@ -248,7 +250,8 @@ namespace MarkdownSeek.Search
             return Item(hit.File, kinds, hit.Lines, heading, excerpt);
         }
 
-        internal static object Item(WorkspaceFile file, string[] kinds, IReadOnlyList<SearchLine> lines, string heading, SearchLine excerpt)
+        /// <param name="similarity">질문과의 뜻 유사도. 뜻 검색을 하지 않았거나 색인에 없으면 null.</param>
+        internal static object Item(WorkspaceFile file, string[] kinds, IReadOnlyList<SearchLine> lines, string heading, SearchLine excerpt, float? similarity = null)
         {
             return new
             {
@@ -259,6 +262,7 @@ namespace MarkdownSeek.Search
                 lines = (lines ?? new SearchLine[0]).Select(Line).ToArray(),
                 heading,
                 excerpt = excerpt == null ? null : Line(excerpt),
+                similarity = similarity.HasValue ? Math.Round(similarity.Value, 3) : (double?)null,
             };
         }
 

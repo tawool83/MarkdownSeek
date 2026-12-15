@@ -28,6 +28,9 @@ namespace MarkdownSeek.Core.Search
 
         /// <summary>파일 이름에 검색어가 맞아 위에 고정했다.</summary>
         public bool Pinned { get; }
+
+        /// <summary>질문과의 뜻 유사도(가장 가까운 조각). 색인에 없으면 null.</summary>
+        public float? Similarity { get; internal set; }
     }
 
     /// <summary>
@@ -87,6 +90,35 @@ namespace MarkdownSeek.Core.Search
                 .ToList();
             if (merged.Count > maxResults) merged.RemoveRange(maxResults, merged.Count - maxResults);
             return merged;
+        }
+
+        /// <summary>
+        /// 결과마다 뜻 유사도를 붙이고 유사도 내림차순으로 다시 놓는다. 같으면 원래 순서, 유사도가 없는 문서(색인 전)는 뒤에.
+        /// similarity는 뜻 결과와 ScoreDocuments의 결과를 합친 것이다.
+        /// </summary>
+        public static List<MergedHit> OrderBySimilarity(IReadOnlyList<MergedHit> merged, IEnumerable<SemanticHit> similarity)
+        {
+            var byPath = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+            foreach (SemanticHit hit in similarity ?? new SemanticHit[0])
+            {
+                float known;
+                if (!byPath.TryGetValue(hit.Path, out known) || known < hit.Score) byPath[hit.Path] = hit.Score;
+            }
+
+            var ordered = new List<MergedHit>();
+            foreach (MergedHit hit in merged ?? new MergedHit[0])
+            {
+                float score;
+                hit.Similarity = byPath.TryGetValue(hit.Path, out score) ? score : (float?)null;
+                ordered.Add(hit);
+            }
+            return ordered
+                .Select((hit, index) => new { hit, index })
+                .OrderBy(item => item.hit.Similarity.HasValue ? 0 : 1)
+                .ThenByDescending(item => item.hit.Similarity ?? 0f)
+                .ThenBy(item => item.index)
+                .Select(item => item.hit)
+                .ToList();
         }
 
         private static void Add(Dictionary<string, double> scores, List<string> order, string path, int index)
