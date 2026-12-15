@@ -147,11 +147,13 @@ Name the solution file: pointing at the folder alone may fail to find what to bu
 
 ## Install
 
-Close Notepad++ first. Installing under `C:\Program Files` needs an administrator PowerShell.
+Close Notepad++ first. The script builds the solution (Release) and then installs it, so there is no separate
+build step. Installing under `C:\Program Files` needs an administrator PowerShell.
 
 ```powershell
-.\scripts\install.ps1                               # C:\Program Files\Notepad++
+.\scripts\install.ps1                               # build, then install to C:\Program Files\Notepad++
 .\scripts\install.ps1 -NppDir D:\tools\npp          # another location, or a portable copy
+.\scripts\install.ps1 -NoBuild                      # install the existing dist folder without building
 .\scripts\install.ps1 -Uninstall                    # remove it (settings and logs stay)
 ```
 

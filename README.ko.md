@@ -103,16 +103,18 @@ dotnet build AIMarkdownPlusPlus.sln -c Release
 dotnet test AIMarkdownPlusPlus.sln -c Release --no-build
 ```
 
-빌드가 끝나면 `dist\AIMarkdownPlusPlus\`에 배포 폴더가 만들어진다.
+빌드가 끝나면 `dist\AIMarkdownPlusPlus\`에 배포 폴더가 만들어진다. 설치만 하려면 이 단계는 건너뛰어도 된다(설치 스크립트가 빌드한다).
 솔루션 파일 이름을 꼭 적는다. 폴더만 지정하면 빌드 대상을 찾지 못할 수 있다.
 
 ## 설치
 
-Notepad++를 닫고 실행한다. `C:\Program Files` 아래에 설치하려면 관리자 PowerShell이 필요하다.
+Notepad++를 닫고 실행한다. 스크립트가 먼저 Release로 빌드한 뒤 설치한다(따로 빌드하지 않아도 된다).
+`C:\Program Files` 아래에 설치하려면 관리자 PowerShell이 필요하다.
 
 ```powershell
-.\scripts\install.ps1                               # C:\Program Files\Notepad++
+.\scripts\install.ps1                               # 빌드 후 C:\Program Files\Notepad++에 설치
 .\scripts\install.ps1 -NppDir D:\tools\npp          # 다른 위치나 포터블 버전
+.\scripts\install.ps1 -NoBuild                      # 빌드하지 않고 지금 있는 dist 폴더를 설치
 .\scripts\install.ps1 -Uninstall                    # 제거 (설정과 로그는 남는다)
 ```
 

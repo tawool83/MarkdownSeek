@@ -20,16 +20,7 @@ AI 채팅 기능을 걷어내고, 작업 폴더의 문서를 **단어와 뜻으�
 
 ## 2. Notepad++에 설치하기
 
-### 2.1 빌드 (저장소 폴더에서)
-
-```powershell
-cd C:\repository\AIMarkdownPlusPlus
-dotnet build AIMarkdownPlusPlus.sln -c Release
-```
-
-빌드가 끝나면 `dist\AIMarkdownPlusPlus\`에 설치할 폴더가 만들어진다.
-
-### 2.2 설치
+### 2.1 빌드와 설치 (한 번에)
 
 1. Notepad++를 완전히 닫는다.
 2. **관리자 권한 PowerShell**을 연다. `C:\Program Files` 아래에 써야 해서 필요하다.
@@ -40,18 +31,23 @@ cd C:\repository\AIMarkdownPlusPlus
 .\scripts\install.ps1
 ```
 
+스크립트가 먼저 `dotnet build AIMarkdownPlusPlus.sln -c Release`로 빌드하고, 만들어진 `dist\AIMarkdownPlusPlus\`를
+Notepad++의 `plugins` 폴더에 복사한다. 빌드가 실패하면 아무것도 설치하지 않는다.
 이전 버전이 설치돼 있으면 새 버전으로 바꾼다. 설정과 로그는 그대로 남는다.
 
 - Notepad++가 다른 곳에 있으면: `.\scripts\install.ps1 -NppDir D:\tools\npp`
+- 빌드하지 않고 지금 있는 `dist` 폴더만 설치하려면: `.\scripts\install.ps1 -NoBuild`
 - 지우려면: `.\scripts\install.ps1 -Uninstall`
 
-### 2.3 다른 PC에 설치할 때
+빌드만 따로 하려면(설치 없이) `dotnet build AIMarkdownPlusPlus.sln -c Release`를 실행한다.
+
+### 2.2 다른 PC에 설치할 때
 
 1. 빌드한 PC에서 `dist\AIMarkdownPlusPlus` 폴더를 통째로 압축해 옮긴다.
 2. 그 PC에서 Notepad++를 닫는다.
 3. 압축을 풀어 `C:\Program Files\Notepad++\plugins\AIMarkdownPlusPlus\`에 넣는다. 그 아래에 `AIMarkdownPlusPlus.dll`이 바로 있어야 한다.
 
-### 2.4 실행과 확인
+### 2.3 실행과 확인
 
 1. Notepad++를 연다.
 2. 도구 모음 끝의 **돋보기** 단추(또는 **플러그인 > AIMarkdownPlusPlus > 검색 열기/닫기**)로 검색 패널을 연다.
@@ -62,7 +58,7 @@ cd C:\repository\AIMarkdownPlusPlus
 Notepad++는 실행 중에 도구 모음 단추를 뗄 수 없어서, 다시 켜야 적용된다.
 단추는 Notepad++의 아이콘 세트(표준, Fluent 밝게·어둡게)에 맞춰 그려진다.
 
-### 2.5 뜻 검색까지 쓰려면 (Ollama가 있는 PC)
+### 2.4 뜻 검색까지 쓰려면 (Ollama가 있는 PC)
 
 1. 임베딩 모델을 받는다(약 1.2GB).
    ```powershell
