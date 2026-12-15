@@ -29,11 +29,11 @@ AI 채팅 기능을 걷어내고, 작업 폴더의 문서를 **단어와 뜻으�
 3. 다음을 실행한다.
 
 ```powershell
-cd C:\repository\AIMarkdownPlusPlus
+cd C:\repository\MarkdownSeek
 .\scripts\install.ps1
 ```
 
-스크립트가 먼저 `dotnet build AIMarkdownPlusPlus.sln -c Release`로 빌드하고, 만들어진 `dist\AIMarkdownPlusPlus\`를
+스크립트가 먼저 `dotnet build MarkdownSeek.sln -c Release`로 빌드하고, 만들어진 `dist\MarkdownSeek\`를
 Notepad++의 `plugins` 폴더에 복사한다. 빌드가 실패하면 아무것도 설치하지 않는다.
 이전 버전이 설치돼 있으면 새 버전으로 바꾼다. 설정과 로그는 그대로 남는다.
 
@@ -41,18 +41,18 @@ Notepad++의 `plugins` 폴더에 복사한다. 빌드가 실패하면 아무것�
 - 빌드하지 않고 지금 있는 `dist` 폴더만 설치하려면: `.\scripts\install.ps1 -NoBuild`
 - 지우려면: `.\scripts\install.ps1 -Uninstall`
 
-빌드만 따로 하려면(설치 없이) `dotnet build AIMarkdownPlusPlus.sln -c Release`를 실행한다.
+빌드만 따로 하려면(설치 없이) `dotnet build MarkdownSeek.sln -c Release`를 실행한다.
 
 ### 2.2 다른 PC에 설치할 때
 
-1. 빌드한 PC에서 `dist\AIMarkdownPlusPlus` 폴더를 통째로 압축해 옮긴다.
+1. 빌드한 PC에서 `dist\MarkdownSeek` 폴더를 통째로 압축해 옮긴다.
 2. 그 PC에서 Notepad++를 닫는다.
-3. 압축을 풀어 `C:\Program Files\Notepad++\plugins\AIMarkdownPlusPlus\`에 넣는다. 그 아래에 `AIMarkdownPlusPlus.dll`이 바로 있어야 한다.
+3. 압축을 풀어 `C:\Program Files\Notepad++\plugins\MarkdownSeek\`에 넣는다. 그 아래에 `MarkdownSeek.dll`이 바로 있어야 한다.
 
 ### 2.3 실행과 확인
 
 1. Notepad++를 연다.
-2. 도구 모음 끝의 **돋보기** 단추(또는 **플러그인 > AIMarkdownPlusPlus > 검색 열기/닫기**)로 검색 패널을 연다.
+2. 도구 모음 끝의 **돋보기** 단추(또는 **플러그인 > MarkdownSeek > 검색 열기/닫기**)로 검색 패널을 연다.
    미리보기는 `M↓` 단추 또는 **미리보기 열기/닫기**다.
 3. **작업 폴더 지정...**으로 폴더를 고르면 단어 검색을 바로 쓸 수 있다.
 
@@ -69,7 +69,7 @@ Notepad++는 실행 중에 도구 모음 단추를 뗄 수 없어서, 다시 켜
    ```powershell
    ollama pull bge-m3
    ```
-2. Notepad++ 메뉴의 **플러그인 > AIMarkdownPlusPlus > 설정... > 검색 탭**으로 간다.
+2. Notepad++ 메뉴의 **플러그인 > MarkdownSeek > 설정... > 검색 탭**으로 간다.
 3. **뜻 검색 사용**을 켠다. 엔드포인트 `http://localhost:11434/v1`과 모델 `bge-m3`는 기본값 그대로 두면 된다.
 4. **[연결 확인]**을 눌러 "차원 1024"가 나오는지 본다.
 5. 확인을 누르면 검색 패널 위쪽에 "색인 중 N / M"이 나오며 색인이 시작된다.
@@ -81,7 +81,7 @@ Notepad++는 실행 중에 도구 모음 단추를 뗄 수 없어서, 다시 켜
 - **색인 중에 작업 폴더를 바꾸면** 세 가지 중에서 고르게 한다: [이전 폴더 색인 계속] [색인 중지] [폴더 바꾸지 않음].
 - **모델을 바꾸면** 색인을 저절로 다시 만들지 않는다. 상태 줄의 [처음부터 다시]를 누르기 전까지는 단어 검색만 한다.
 - **다른 PC의 Ollama를 쓰면** 처음에 "작업 폴더의 문서 전체가 그 주소로 전송된다"는 확인 창이 한 번 뜬다. 이 PC 안의 서버(localhost)를 쓰면 문서가 밖으로 나가지 않는다.
-- **색인 저장 위치**: `%APPDATA%\Notepad++\plugins\config\AIMarkdownPlusPlus\index\` 아래에 폴더마다 따로 저장된다. 지우면 다음에 처음부터 다시 색인한다.
+- **색인 저장 위치**: `%APPDATA%\Notepad++\plugins\config\MarkdownSeek\index\` 아래에 폴더마다 따로 저장된다. 지우면 다음에 처음부터 다시 색인한다.
 - **이전 버전이 남긴 폴더**: 같은 설정 폴더의 `chats\`(대화 기록)와 `backups\`(원본 사본)는 더 이상 쓰지 않는다. 필요 없으면 지워도 된다.
 
 ## 4. 아직 확인하지 않은 것

@@ -5,7 +5,7 @@
 .DESCRIPTION
   Design Ref: section 2.5 (M0 pass condition) of docs/02-design/features/ai-markdown-plusplus.design.md
 
-  Copies dist\AIMarkdownPlusPlus into <NppDir>\plugins, starts Notepad++ with AIMDPP_SMOKE=1
+  Copies dist\MarkdownSeek into <NppDir>\plugins, starts Notepad++ with MDSEEK_SMOKE=1
   and waits for the plugin to log "SMOKE PASS". In that mode the plugin opens its panel on
   startup, renders the sample, scrolls the editor, reads the state of the web page and
   then closes Notepad++ (see SmokeProbe.cs).
@@ -27,7 +27,7 @@
   Keep this file ASCII-only: Windows PowerShell 5.1 reads a BOM-less script as ANSI.
 
 .EXAMPLE
-  dotnet build AIMarkdownPlusPlus.sln -c Release
+  dotnet build MarkdownSeek.sln -c Release
   .\scripts\smoke-test.ps1 -NppDir C:\tools\npp.8.5.7.portable.x64
 
 .EXAMPLE
@@ -56,7 +56,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$pluginName = 'AIMarkdownPlusPlus'
+$pluginName = 'MarkdownSeek'
 $repoRoot = Split-Path $PSScriptRoot -Parent
 $dist = Join-Path $repoRoot "dist\$pluginName"
 $exe = Join-Path $NppDir 'notepad++.exe'
@@ -121,12 +121,12 @@ if ($SettingsJson) {
     [System.IO.File]::WriteAllText($settingsFile, $SettingsJson, (New-Object System.Text.UTF8Encoding($false)))
 }
 
-$env:AIMDPP_SMOKE = '1'
+$env:MDSEEK_SMOKE = '1'
 try {
     $process = Start-Process -FilePath $exe -ArgumentList '-multiInst', '-nosession', '-notabbar', ('"' + $sample + '"') -PassThru
 }
 finally {
-    Remove-Item Env:\AIMDPP_SMOKE
+    Remove-Item Env:\MDSEEK_SMOKE
 }
 
 $deadline = (Get-Date).AddSeconds($TimeoutSeconds)

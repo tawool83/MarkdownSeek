@@ -9,7 +9,7 @@
     <ILDasmVersion>9.0.0</ILDasmVersion>
     <ILDasmExe>$(NuGetPackageRoot)runtime.win-x64.microsoft.netcore.ildasm\$(ILDasmVersion)\runtimes\win-x64\native\ildasm.exe</ILDasmExe>
     <ILAsmExe>$(SystemRoot)\Microsoft.NET\Framework64\v4.0.30319\ilasm.exe</ILAsmExe>
-    <NativeExportClass>AIMarkdownPlusPlus.PluginEntry</NativeExportClass>
+    <NativeExportClass>MarkdownSeek.PluginEntry</NativeExportClass>
     <NativeExportFunctions>isUnicode;setInfo;getFuncsArray;messageProc;getName;beNotified</NativeExportFunctions>
     <NativeExportWorkDir>$(MSBuildProjectDirectory)\obj\$(Configuration)\dllexport\</NativeExportWorkDir>
   </PropertyGroup>

@@ -1,6 +1,6 @@
 # 라이선스 고지
 
-AIMarkdownPlusPlus 자체는 MIT 라이선스다 (저장소 루트의 `LICENSE`).
+MarkdownSeek 자체는 MIT 라이선스다 (저장소 루트의 `LICENSE`).
 아래는 이 플러그인이 출발한 프로젝트와, 배포 폴더에 함께 들어가는 라이브러리의 라이선스다.
 
 | 대상 | 라이선스 | 파일 |
