@@ -23,21 +23,54 @@ namespace MarkdownSeek.Core.Indexing
     }
 
     /// <summary>
+    /// 뜻 결과를 얼마나 넓게 보일지. 1위 점수에서 Gap 안쪽의 문서만, 많아야 MaxDocuments개.
+    ///
+    /// 처음에는 "1위의 80% 이상"이었는데, bge-m3 같은 모델은 상관없는 문서도 코사인 0.45~0.5쯤이 나와
+    /// 1위가 0.6이면 거의 모든 문서가 통과했다. 점수 차이로 자르면 모델의 점수 분포가 눌려 있어도 맞는다.
+    /// </summary>
+    public sealed class SemanticRange
+    {
+        public SemanticRange(float gap, int maxDocuments)
+        {
+            Gap = gap;
+            MaxDocuments = maxDocuments;
+        }
+
+        public float Gap { get; }
+
+        public int MaxDocuments { get; }
+
+        public static SemanticRange Narrow { get; } = new SemanticRange(0.04f, 5);
+        public static SemanticRange Normal { get; } = new SemanticRange(0.08f, 10);
+        public static SemanticRange Wide { get; } = new SemanticRange(0.15f, 30);
+
+        /// <summary>설정값("narrow", "normal", "wide"). 모르는 값은 보통.</summary>
+        public static SemanticRange FromName(string name)
+        {
+            switch ((name ?? "").Trim().ToLowerInvariant())
+            {
+                case "narrow": return Narrow;
+                case "wide": return Wide;
+                default: return Normal;
+            }
+        }
+    }
+
+    /// <summary>
     /// 질문 벡터와 가장 가까운 문서들. Design Ref: workspace-search §5.4, §11
     ///
-    /// 모든 조각과 내적 → 상위 100조각 → 문서로 묶는다(문서 점수 = 가장 높은 조각 점수) → 상위 30문서.
-    /// 1위 점수의 80%에 못 미치는 문서는 뺀다(모델이 달라도 쓸 수 있는 상대 기준).
+    /// 모든 조각과 내적 → 상위 100조각 → 문서로 묶는다(문서 점수 = 가장 높은 조각 점수)
+    /// → 1위 점수에서 range.Gap 안쪽만 → 많아야 range.MaxDocuments개.
     /// </summary>
     public static class SemanticSearch
     {
         public const int TopChunks = 100;
-        public const int TopDocuments = 30;
-        public const float RelativeCutoff = 0.8f;
 
         public static List<SemanticHit> Search(
             IndexManifest manifest, VectorStore vectors, float[] query,
-            int topChunks = TopChunks, int topDocuments = TopDocuments, float relativeCutoff = RelativeCutoff)
+            SemanticRange range = null, int topChunks = TopChunks)
         {
+            range = range ?? SemanticRange.Normal;
             var hits = new List<SemanticHit>();
             if (manifest == null || vectors == null || query == null) return hits;
 
@@ -70,9 +103,9 @@ namespace MarkdownSeek.Core.Indexing
             hits = best.Values.OrderByDescending(hit => hit.Score).ThenBy(hit => hit.Path, StringComparer.OrdinalIgnoreCase).ToList();
             if (hits.Count == 0) return hits;
 
-            float top = hits[0].Score;
-            if (top > 0) hits = hits.Where(hit => hit.Score >= top * relativeCutoff).ToList();
-            if (hits.Count > topDocuments) hits.RemoveRange(topDocuments, hits.Count - topDocuments);
+            float floor = hits[0].Score - range.Gap;
+            hits = hits.Where(hit => hit.Score >= floor).ToList();
+            if (hits.Count > range.MaxDocuments) hits.RemoveRange(range.MaxDocuments, hits.Count - range.MaxDocuments);
             return hits;
         }
     }

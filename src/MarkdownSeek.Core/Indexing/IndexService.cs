@@ -325,6 +325,9 @@ namespace MarkdownSeek.Core.Indexing
         /// 뜻 검색. 색인이 없거나 모델이 다르면 null(단어 검색만 한다). 검색어 임베딩은 최근 50개를 기억한다.
         /// 서버 오류는 ProviderException으로 올린다.
         /// </summary>
+        /// <summary>뜻 결과의 범위(설정). 색인과는 상관없어 바꿔도 다시 만들지 않는다.</summary>
+        public SemanticRange Range { get; set; } = SemanticRange.Normal;
+
         public async Task<List<SemanticHit>> SearchAsync(string query, CancellationToken cancellation)
         {
             Folder folder = _searchable;
@@ -352,7 +355,7 @@ namespace MarkdownSeek.Core.Indexing
 
             lock (folder.Manifest)
             {
-                return SemanticSearch.Search(folder.Manifest, folder.Vectors, vector);
+                return SemanticSearch.Search(folder.Manifest, folder.Vectors, vector, Range);
             }
         }
 

@@ -84,6 +84,15 @@ namespace MarkdownSeek.Infrastructure.Settings
         private readonly TextBox _embeddingKey = new TextBox { Width = 200, UseSystemPasswordChar = true };
         private readonly Button _clearKey = new Button { Text = UiText.T("지우기", "Clear"), AutoSize = true };
         private readonly Label _keyStatus = new Label { AutoSize = true, ForeColor = SystemColors.GrayText };
+        private static readonly string[] RangeCodes = { "narrow", "normal", "wide" };
+        private static readonly string[] RangeNames =
+        {
+            UiText.T("좁게 (아주 가까운 문서만, 5개까지)", "Narrow (only very close documents, up to 5)"),
+            UiText.T("보통 (10개까지)", "Normal (up to 10)"),
+            UiText.T("넓게 (조금 먼 문서까지, 30개까지)", "Wide (somewhat distant documents too, up to 30)"),
+        };
+        private readonly ComboBox _semanticRange = NewDropDown();
+
         private readonly NumericUpDown _maxFileKb = new NumericUpDown
         {
             Minimum = PluginSettings.MinIndexMaxFileKb,
@@ -132,6 +141,7 @@ namespace MarkdownSeek.Infrastructure.Settings
 
             _theme.Items.AddRange(ThemeNames);
             _language.Items.AddRange(LanguageNames);
+            _semanticRange.Items.AddRange(RangeNames);
             _orientation.Items.AddRange(OrientationNames);
             foreach (object size in Enum.GetValues(typeof(PdfPageSize))) _pageSize.Items.Add(size.ToString());
             for (int i = 0; i < _margins.Length; i++)
@@ -225,6 +235,7 @@ namespace MarkdownSeek.Infrastructure.Settings
                 ? PluginSettings.DefaultEmbeddingModel
                 : _embeddingModel.Text.Trim();
             settings.IndexMaxFileKb = (int)_maxFileKb.Value;
+            settings.SemanticRange = RangeCodes[Math.Max(_semanticRange.SelectedIndex, 0)];
 
             if (settings.ProtectedKeys == null) settings.ProtectedKeys = new Dictionary<string, string>();
             string key = _embeddingKey.Text.Trim();
@@ -393,6 +404,13 @@ namespace MarkdownSeek.Infrastructure.Settings
             DialogResult = DialogResult.OK;
         }
 
+        /// <summary>테스트용: 뜻 결과 범위("narrow", "normal", "wide").</summary>
+        internal string SemanticRangeValue
+        {
+            get { return RangeCodes[Math.Max(_semanticRange.SelectedIndex, 0)]; }
+            set { _semanticRange.SelectedIndex = Math.Max(Array.IndexOf(RangeCodes, value), 0); }
+        }
+
         /// <summary>테스트용: 모델 받기 명령.</summary>
         internal string PullCommandText => _pullCommand.Text;
 
@@ -456,6 +474,8 @@ namespace MarkdownSeek.Infrastructure.Settings
             _embeddingUrl.Text = settings.EmbeddingBaseUrl ?? PluginSettings.DefaultEmbeddingBaseUrl;
             _embeddingModel.Text = settings.EmbeddingModel ?? PluginSettings.DefaultEmbeddingModel;
             _maxFileKb.Value = Math.Max(_maxFileKb.Minimum, Math.Min(_maxFileKb.Maximum, settings.IndexMaxFileKb));
+            int range = Array.IndexOf(RangeCodes, (settings.SemanticRange ?? "").Trim().ToLowerInvariant());
+            _semanticRange.SelectedIndex = range < 0 ? 1 : range;
             string stored;
             _storedKey = settings.ProtectedKeys != null && settings.ProtectedKeys.TryGetValue(PluginSettings.EmbeddingKeyName, out stored) &&
                          !string.IsNullOrEmpty(stored) ? stored : null;
@@ -553,6 +573,10 @@ namespace MarkdownSeek.Infrastructure.Settings
             AddRow(grid, null, _keyStatus, _semanticRows);
             AddRow(grid, UiText.T("임베딩 모델", "Embedding model"), _embeddingModel, _semanticRows);
             AddRow(grid, null, check, _semanticRows);
+            AddRow(grid, UiText.T("뜻 결과 범위", "Meaning results"), _semanticRange, _semanticRows);
+            AddRow(grid, null, NewHint(UiText.T(
+                "관계없는 문서가 많이 나오면 좁게, 찾는 문서가 안 나오면 넓게 합니다. 색인은 다시 만들지 않습니다.",
+                "Narrow it when unrelated documents show up, widen it when the one you want is missing. The index is not rebuilt.")), _semanticRows);
             AddRow(grid, UiText.T("파일 크기 상한 (KB)", "Max file size (KB)"), _maxFileKb, _semanticRows);
             AddRow(grid, null, NewHint(UiText.T(
                 "모델을 바꾸면 색인을 처음부터 다시 만들어야 합니다. 색인은 설정 폴더의 index 아래에 저장됩니다.",

@@ -247,6 +247,20 @@ namespace MarkdownSeek.NppPlugin.Tests
         }
 
         [Fact]
+        public void The_meaning_range_is_saved_and_defaults_to_normal()
+        {
+            var settings = new PluginSettings();
+            Assert.Equal("normal", settings.SemanticRange);
+            using (var dialog = new SettingsDialog(settings))
+            {
+                Assert.Equal("normal", dialog.SemanticRangeValue);
+                dialog.SemanticRangeValue = "narrow";
+                dialog.ApplyTo(settings);
+            }
+            Assert.Equal("narrow", settings.SemanticRange);
+        }
+
+        [Fact]
         public void A_link_that_cannot_open_says_so_in_the_dialog()
         {
             using (var dialog = new SettingsDialog(new PluginSettings(), null,

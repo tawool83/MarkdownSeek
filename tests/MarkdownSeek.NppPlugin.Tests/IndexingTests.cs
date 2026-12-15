@@ -490,6 +490,46 @@ namespace MarkdownSeek.NppPlugin.Tests
         }
 
         [Fact]
+        public void The_meaning_range_caps_the_number_of_documents()
+        {
+            for (int i = 0; i < 12; i++) Write("장애" + i + ".md", Doc("장애 복구", "장애 원인"));
+            Sync();
+            float[] query = FakeEmbedder.Vector("장애 복구 내용");
+
+            Assert.Equal(5, SemanticSearch.Search(_manifest, _vectors, query, SemanticRange.Narrow).Count);
+            Assert.Equal(10, SemanticSearch.Search(_manifest, _vectors, query).Count);
+            Assert.Equal(12, SemanticSearch.Search(_manifest, _vectors, query, SemanticRange.Wide).Count);
+        }
+
+        [Fact]
+        public void Only_documents_within_the_gap_from_the_top_score_are_kept()
+        {
+            Write("장애.md", Doc("장애 복구", "장애 원인"));
+            Write("배포.md", Doc("배포 절차"));
+            Sync();
+            float[] query = FakeEmbedder.Vector("장애 복구 내용");
+
+            List<SemanticHit> all = SemanticSearch.Search(_manifest, _vectors, query, new SemanticRange(2f, 30));
+            Assert.Equal(2, all.Count);
+            float gap = all[0].Score - all[1].Score;
+
+            // 차이보다 조금 좁으면 2위가 빠지고, 조금 넓으면 남는다.
+            Assert.Single(SemanticSearch.Search(_manifest, _vectors, query, new SemanticRange(gap * 0.9f, 30)));
+            Assert.Equal(2, SemanticSearch.Search(_manifest, _vectors, query, new SemanticRange(gap * 1.1f, 30)).Count);
+        }
+
+        [Theory]
+        [InlineData("narrow", 5)]
+        [InlineData("normal", 10)]
+        [InlineData("wide", 30)]
+        [InlineData("", 10)]
+        [InlineData("unknown", 10)]
+        public void Range_names_map_to_presets(string name, int max)
+        {
+            Assert.Equal(max, SemanticRange.FromName(name).MaxDocuments);
+        }
+
+        [Fact]
         public void Semantic_search_groups_chunks_by_document_and_drops_distant_ones()
         {
             Write("장애.md", Doc("장애 복구", "장애 원인"));

@@ -76,6 +76,7 @@ namespace MarkdownSeek.Search
                 options.Enabled = false;
             }
 
+            _service.Range = MarkdownSeek.Core.Indexing.SemanticRange.FromName(settings.SemanticRange);
             _service.Configure(options);
         }
 

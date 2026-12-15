@@ -187,7 +187,10 @@ namespace MarkdownSeek.Search
             }
 
             // 검색어와 경로는 남기지 않는다. Design Ref: workspace-search §12
-            Logger.Info("Meaning search: hits=" + hits.Count + ", merged=" + merged.Count + ", ms=" + clock.ElapsedMilliseconds);
+            // 점수는 범위 설정을 맞출 때 본다(글은 남기지 않는다).
+            string scores = hits.Count == 0 ? "" : string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                ", top={0:0.000}, lowest={1:0.000}", hits[0].Score, hits[hits.Count - 1].Score);
+            Logger.Info("Meaning search: hits=" + hits.Count + scores + ", merged=" + merged.Count + ", ms=" + clock.ElapsedMilliseconds);
             object[] array = items.ToArray();
             _context.Ui.Post(() =>
             {

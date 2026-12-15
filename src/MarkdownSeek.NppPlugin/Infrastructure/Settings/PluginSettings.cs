@@ -114,6 +114,9 @@ namespace MarkdownSeek.Infrastructure.Settings
         /// <summary>이보다 큰 파일은 색인하지 않는다(KB).</summary>
         public int IndexMaxFileKb { get; set; } = DefaultIndexMaxFileKb;
 
+        /// <summary>뜻 결과를 얼마나 넓게 보일지: "narrow", "normal", "wide". 색인과는 상관없다.</summary>
+        public string SemanticRange { get; set; } = "normal";
+
         /// <summary>ProtectedKeys에서 임베딩 서버 키의 이름.</summary>
         public const string EmbeddingKeyName = "embedding";
 
