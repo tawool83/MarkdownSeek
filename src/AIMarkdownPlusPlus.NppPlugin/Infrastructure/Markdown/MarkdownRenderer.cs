@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using Markdig;
+using Markdig.Extensions.AutoIdentifiers;
 using Markdig.Renderers;
 using Markdig.Renderers.Html;
 using Markdig.Syntax;
@@ -51,6 +52,9 @@ namespace AIMarkdownPlusPlus.Infrastructure.Markdown
         public MarkdownRenderer(bool allowHtml, bool lineAttributes)
         {
             var builder = new MarkdownPipelineBuilder().UseAdvancedExtensions();
+            // 제목 id를 GitHub처럼 만든다: "## 7. 표" → "7-표". 기본값은 ASCII만 남기고 앞의 숫자도 지워서
+            // 한글 제목과 번호 붙은 제목으로 가는 [링크](#7-표)가 맞지 않는다.
+            builder.Extensions.ReplaceOrAdd<AutoIdentifierExtension>(new AutoIdentifierExtension(AutoIdentifierOptions.GitHub));
             if (!allowHtml) builder.DisableHtml();
             _pipeline = builder.Build();
             _lineAttributes = lineAttributes;

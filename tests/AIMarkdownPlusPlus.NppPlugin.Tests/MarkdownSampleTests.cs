@@ -80,6 +80,15 @@ namespace AIMarkdownPlusPlus.NppPlugin.Tests
                 Assert.Contains(tag, html);
             }
             Assert.Contains("src=\"markdown-guide.svg\"", html);
+
+            // 문서 안의 제목 링크가 실제 제목 id와 맞는다.
+            foreach (Match link in Regex.Matches(html, "href=\"#([^\"]+)\""))
+            {
+                // 미리보기(viewer.js)처럼 %인코딩을 풀어 id를 찾는다.
+                string id = System.Uri.UnescapeDataString(System.Net.WebUtility.HtmlDecode(link.Groups[1].Value));
+                if (id.StartsWith("fn")) continue; // 각주는 Markdig가 짝을 맞춘다
+                Assert.Contains("id=\"" + id + "\"", html);
+            }
             Assert.DoesNotContain("<script", html);
         }
 
