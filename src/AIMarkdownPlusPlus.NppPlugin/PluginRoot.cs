@@ -685,7 +685,7 @@ namespace AIMarkdownPlusPlus
 
         private void ShowSettings()
         {
-            using (var dialog = new SettingsDialog(_settings.Current, new EmbeddingProbe()))
+            using (var dialog = new SettingsDialog(_settings.Current, new EmbeddingProbe(), _host != null ? _host.OpenExternal : (Action<string>)null))
             {
                 if (dialog.ShowDialog(new NppWindow()) != DialogResult.OK) return;
                 _settings.Update(dialog.ApplyTo);

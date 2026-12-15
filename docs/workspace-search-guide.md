@@ -60,6 +60,9 @@ Notepad++는 실행 중에 도구 모음 단추를 뗄 수 없어서, 다시 켜
 
 ### 2.4 뜻 검색까지 쓰려면 (Ollama가 있는 PC)
 
+설정 창 검색 탭에서 "뜻 검색 사용"을 켜면 아래 순서가 "Ollama 준비" 안내로 나온다(내려받기 링크, `ollama pull` 명령 [복사], 다른 임베딩 모델 링크).
+
+0. Ollama를 내려받아 설치한다: https://ollama.com/download
 1. 임베딩 모델을 받는다(약 1.2GB).
    ```powershell
    ollama pull bge-m3

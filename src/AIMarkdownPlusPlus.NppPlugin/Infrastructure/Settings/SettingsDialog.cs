@@ -95,15 +95,25 @@ namespace AIMarkdownPlusPlus.Infrastructure.Settings
         private readonly Label _checkStatus = new Label { AutoSize = true, MaximumSize = new Size(320, 0) };
         private readonly List<Control> _semanticRows = new List<Control>();
         private readonly IEmbeddingProbe _probe;
+        private readonly Action<string> _openLink;
+
+        /// <summary>Ollama를 내려받는 곳과 임베딩 모델 목록. 누르면 기본 브라우저로 연다.</summary>
+        internal const string OllamaDownloadUrl = "https://ollama.com/download";
+        internal const string OllamaEmbeddingModelsUrl = "https://ollama.com/search?c=embedding";
+
+        private readonly TextBox _pullCommand = new TextBox { ReadOnly = true, Width = 200, Font = new Font("Consolas", 9F) };
+        private readonly Button _copyPull = new Button { Text = UiText.T("복사", "Copy"), AutoSize = true };
         private CancellationTokenSource _checkCancellation;
         private string _storedKey;
         private bool _keyCleared;
 
         /// <param name="probe">[연결 확인]. 없으면 단추를 감춘다.</param>
-        public SettingsDialog(PluginSettings current, IEmbeddingProbe probe = null)
+        /// <param name="openLink">안내 링크를 여는 방법. 없으면 기본 브라우저로 연다.</param>
+        public SettingsDialog(PluginSettings current, IEmbeddingProbe probe = null, Action<string> openLink = null)
         {
             if (current == null) throw new ArgumentNullException(nameof(current));
             _probe = probe;
+            _openLink = openLink ?? (url => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }));
 
             Text = PluginInfo.Name + UiText.T(" 설정", " Settings");
             FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -170,6 +180,9 @@ namespace AIMarkdownPlusPlus.Infrastructure.Settings
                 }
             };
             _check.Click += async (sender, e) => await CheckConnectionAsync();
+            _embeddingModel.TextChanged += (sender, e) => ShowPullCommand();
+            _copyPull.Click += (sender, e) => CopyPullCommand();
+            ShowPullCommand();
             _check.Visible = _probe != null;
             FormClosed += (sender, e) => CancelCheck();
             ShowSemanticRows();
@@ -337,6 +350,40 @@ namespace AIMarkdownPlusPlus.Infrastructure.Settings
             set { _language.SelectedIndex = Math.Max(Array.IndexOf(LanguageCodes, value), 0); }
         }
 
+        /// <summary>받을 모델 이름을 따라가는 "ollama pull" 명령.</summary>
+        private void ShowPullCommand()
+        {
+            string model = _embeddingModel.Text.Trim();
+            _pullCommand.Text = "ollama pull " + (model.Length > 0 ? model : PluginSettings.DefaultEmbeddingModel);
+        }
+
+        private void CopyPullCommand()
+        {
+            try
+            {
+                Clipboard.SetText(_pullCommand.Text);
+                _copyPull.Text = UiText.T("복사됨", "Copied");
+            }
+            catch (System.Runtime.InteropServices.ExternalException)
+            {
+                // 다른 프로그램이 클립보드를 잡고 있다. 칸의 글을 직접 골라 복사하면 된다.
+                _pullCommand.Focus();
+                _pullCommand.SelectAll();
+            }
+        }
+
+        internal void OpenLink(string url)
+        {
+            try { _openLink(url); }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception || ex is InvalidOperationException)
+            {
+                _checkStatus.Text = UiText.T("브라우저를 열지 못했습니다: ", "Could not open the browser: ") + url;
+            }
+        }
+
+        /// <summary>테스트용: 모델 받기 명령.</summary>
+        internal string PullCommandText => _pullCommand.Text;
+
         /// <summary>테스트용: 도구 모음 단추 칸.</summary>
         internal bool ToolbarIconsChecked
         {
@@ -482,6 +529,7 @@ namespace AIMarkdownPlusPlus.Infrastructure.Settings
             check.Controls.Add(_check);
             check.Controls.Add(_checkStatus);
 
+            AddRow(grid, UiText.T("Ollama 준비", "Setting up Ollama"), BuildOllamaGuide(), _semanticRows);
             AddRow(grid, UiText.T("엔드포인트", "Endpoint"), _embeddingUrl, _semanticRows);
             AddRow(grid, null, NewHint(UiText.T("OpenAI 호환 주소. Ollama는 " + PluginSettings.DefaultEmbeddingBaseUrl,
                                                 "An OpenAI-compatible address. For Ollama: " + PluginSettings.DefaultEmbeddingBaseUrl)), _semanticRows);
@@ -494,6 +542,43 @@ namespace AIMarkdownPlusPlus.Infrastructure.Settings
                 "모델을 바꾸면 색인을 처음부터 다시 만들어야 합니다. 색인은 설정 폴더의 index 아래에 저장됩니다.",
                 "Changing the model means building the index again from scratch. The index is stored under index in the settings folder.")), _semanticRows);
             return NewPage(UiText.T("검색", "Search"), grid);
+        }
+
+        /// <summary>이 PC에서 Ollama를 쓸 때의 순서: 내려받기 → 모델 받기 → [연결 확인].</summary>
+        private Control BuildOllamaGuide()
+        {
+            var guide = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0), FlowDirection = FlowDirection.TopDown, WrapContents = false };
+
+            guide.Controls.Add(NewLink(UiText.T("1. Ollama 내려받아 설치하기", "1. Download and install Ollama"), OllamaDownloadUrl));
+
+            guide.Controls.Add(GuideLine(NewHint(UiText.T(
+                "2. 명령 프롬프트(또는 PowerShell)에서 모델을 받습니다:",
+                "2. Pull the model in a command prompt (or PowerShell):"))));
+            var pull = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 2, 0, 0) };
+            _pullCommand.Margin = new Padding(0, 1, 6, 0);
+            _copyPull.Margin = new Padding(0);
+            pull.Controls.Add(_pullCommand);
+            pull.Controls.Add(_copyPull);
+            guide.Controls.Add(pull);
+            guide.Controls.Add(NewLink(UiText.T("다른 임베딩 모델 보기", "Other embedding models"), OllamaEmbeddingModelsUrl));
+
+            guide.Controls.Add(GuideLine(NewHint(UiText.T(
+                "3. 아래 [연결 확인]을 누릅니다. bge-m3는 약 1.2GB이고 한국어와 영어를 모두 잘 다룹니다.",
+                "3. Press [Check connection] below. bge-m3 is about 1.2GB and handles Korean and English well."))));
+            return guide;
+        }
+
+        private static Label GuideLine(Label hint)
+        {
+            hint.Margin = new Padding(0, 2, 0, 2);
+            return hint;
+        }
+
+        private LinkLabel NewLink(string text, string url)
+        {
+            var link = new LinkLabel { Text = text, AutoSize = true, Margin = new Padding(0, 2, 0, 4) };
+            link.LinkClicked += (sender, e) => OpenLink(url);
+            return link;
         }
 
         private static TabPage NewPage(string title, Control content)

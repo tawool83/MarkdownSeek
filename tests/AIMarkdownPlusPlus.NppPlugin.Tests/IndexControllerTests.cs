@@ -228,6 +228,36 @@ namespace AIMarkdownPlusPlus.NppPlugin.Tests
         }
 
         [Fact]
+        public void The_search_tab_shows_how_to_get_ollama_and_the_model()
+        {
+            var opened = new System.Collections.Generic.List<string>();
+            using (var dialog = new SettingsDialog(new PluginSettings(), null, opened.Add))
+            {
+                // 모델 받기 명령은 모델 칸을 따라간다.
+                Assert.Equal("ollama pull " + PluginSettings.DefaultEmbeddingModel, dialog.PullCommandText);
+                dialog.EmbeddingModelText = "nomic-embed-text";
+                Assert.Equal("ollama pull nomic-embed-text", dialog.PullCommandText);
+                dialog.EmbeddingModelText = "";
+                Assert.Equal("ollama pull " + PluginSettings.DefaultEmbeddingModel, dialog.PullCommandText);
+
+                Assert.Contains("Ollama", dialog.VisibleText());
+                dialog.OpenLink(SettingsDialog.OllamaDownloadUrl);
+            }
+            Assert.Equal(new[] { "https://ollama.com/download" }, opened);
+        }
+
+        [Fact]
+        public void A_link_that_cannot_open_says_so_in_the_dialog()
+        {
+            using (var dialog = new SettingsDialog(new PluginSettings(), null,
+                url => { throw new System.ComponentModel.Win32Exception(); }))
+            {
+                dialog.OpenLink(SettingsDialog.OllamaEmbeddingModelsUrl);
+                Assert.Contains(SettingsDialog.OllamaEmbeddingModelsUrl, dialog.CheckStatus);
+            }
+        }
+
+        [Fact]
         public void The_embedding_fields_are_saved_and_the_key_is_encrypted()
         {
             var settings = new PluginSettings();

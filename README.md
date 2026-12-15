@@ -72,7 +72,8 @@ and by their meaning. Meaning search uses a local embedding model (Ollama and th
 ollama pull bge-m3
 ```
 
-Turn on "Use meaning search" on the Search tab. The endpoint is `http://localhost:11434/v1` and the model `bge-m3`
+Turn on "Use meaning search" on the Search tab and a "Setting up Ollama" guide appears (a download link, the
+`ollama pull` command for the model in the model box with [Copy], and a link to other embedding models). The endpoint is `http://localhost:11434/v1` and the model `bge-m3`
 (both are the defaults). [Check connection] lists the server's embedding models and shows the model's dimensions.
 Any server with an OpenAI-compatible `/v1/embeddings`, such as LM Studio, works too.
 
