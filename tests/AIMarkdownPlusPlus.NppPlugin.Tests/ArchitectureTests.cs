@@ -83,6 +83,30 @@ namespace AIMarkdownPlusPlus.Tests
         }
 
         [Fact]
+        public void Each_web_message_has_one_handler()
+        {
+            // bridge.js는 메시지 종류마다 처리기를 하나만 받고, 두 번째 등록은 예외를 던진다.
+            // 모듈의 최상위에서 던지면 페이지 전체가 뜨지 않는다(검색 패널이 비어 버린다).
+            string scripts = Path.Combine(PluginSourceRoot(), "assets", "js");
+            var registration = new Regex(@"\bon\('(?<type>[^']+)'");
+            var owners = new Dictionary<string, string>();
+            var duplicates = new List<string>();
+            foreach (string file in Directory.GetFiles(scripts, "*.js"))
+            {
+                foreach (Match match in registration.Matches(File.ReadAllText(file)))
+                {
+                    string type = match.Groups["type"].Value;
+                    string owner;
+                    if (owners.TryGetValue(type, out owner)) duplicates.Add(type + ": " + owner + ", " + Path.GetFileName(file));
+                    else owners[type] = Path.GetFileName(file);
+                }
+            }
+
+            Assert.True(owners.Count > 5, "처리기 등록을 찾지 못했습니다.");
+            Assert.True(duplicates.Count == 0, "같은 메시지의 처리기가 둘입니다:\n" + string.Join("\n", duplicates));
+        }
+
+        [Fact]
         public void Search_leaves_path_checks_to_WorkspacePath()
         {
             // 작업 폴더 안인지 판단하는 곳은 Core의 WorkspacePath 하나다. Design Ref: workspace-chat §7

@@ -5,7 +5,7 @@
 > **Project**: AIMarkdownPlusPlus
 > **Author**: tawool83
 > **Date**: 2026-12-15
-> **Status**: Draft
+> **Status**: Implemented (module-16 ~ 21)
 > **Planning Doc**: [workspace-search.plan.md](../../01-plan/features/workspace-search.plan.md)
 > **선행 설계**: [ai-workspace-chat.design.md](ai-workspace-chat.design.md). 패널 구조(§3.1 모듈 선언), 작업 폴더(§3.4 `WorkspacePath`, `WorkspaceScanner`), 폴더 창 연동(§4.5)은 그대로 유효하다. C(§14), E(§15)는 폐기, D(§12.2, §16)는 이 문서가 대체한다.
 
@@ -314,8 +314,9 @@ Ollama가 아니면 이름으로 짐작한다(`embed`, `bge-`, `e5-`, `gte-`, `m
 | 수준 | 대상 |
 |------|------|
 | 단위 | 검색어 해석(구절, 빈 칸), 단어 검색(파일 이름, 제목, 점수, 줄 자르기와 강조 위치), `TextCache` 무효화, 나누기(제목, 코드 펜스, 앞머리, 긴 절, 짧은 절 합치기, 줄 범위), 조각 열쇠에 경로가 없는지, `VectorStore` 덧붙이기·읽기·정리·깨진 꼬리, manifest 읽기·쓰기, **계획표 §5.3의 모든 경우와 각 경우의 임베딩 호출 수**, 이름 변경 이벤트(파일, 폴더), 뜻 검색(문서로 묶기, 80% 기준), 순위 합치기, 설정 4로 옮기기(`ToolFileExtensions` → `SearchFileExtensions`, 지운 항목), 폴더 변경 질문 세 경우 |
-| 가짜 서버 | `scripts/fake-openai-server.py`에 `/embeddings`(글에서 정해지는 벡터, 같은 낱말이 많으면 가깝게)와 `/api/tags`, 느린 응답 옵션 |
-| 스모크 | 가짜 임베딩으로 `tests/samples`를 색인하고, 단어 검색과 뜻 검색이 결과를 내는지, 파일 하나 이름을 바꾸고 임베딩 호출이 늘지 않는지 |
+| 가짜 서버 | `scripts/fake-embedding-server.py`(채팅용 `fake-openai-server.py`는 지웠다): `/v1/embeddings`(낱말을 해시한 64차원 벡터, 같은 낱말이 많으면 가깝다), `/api/tags`(capabilities), `/v1/models` |
+| 스모크 | `smoke-test.ps1 -Semantic`: 가짜 임베딩으로 `tests/samples` 사본을 색인하고, 검색 패널에 검색어를 넣어 합친 결과에 뜻 결과가 있는지 본다. 이름 변경에 임베딩이 늘지 않는 것은 단위 시험(`IndexServiceTests`)이 본다 |
+| 구조 | 웹 메시지 종류마다 처리기는 하나(`bridge.js`는 두 번째 등록에서 예외를 던져 페이지가 뜨지 않는다) |
 | 사람 | 실제 `bge-m3`로 노트 폴더. 처음 색인 시간, 진행 화면, Notepad++를 끈 뒤 이어 하기, 탐색기에서 이름 바꾸기·폴더 옮기기·지우기·복사, 뜻이 같은 질문 5개 |
 
 ## 14. module
@@ -346,5 +347,6 @@ Ollama가 아니면 이름으로 짐작한다(`embed`, `bge-`, `e5-`, `gte-`, `m
 | Version | Date | Changes | Author |
 |---------|------|---------|--------|
 | 0.1 | 2026-12-15 | 초안. 사용자 결정(채팅 삭제, 검색 패널, 뜻 + 단어, 이름 변경에 영향 최소, 지속 감시, 진행 화면, 폴더 변경 질문) 반영 | tawool83 |
+| 0.4 | 2026-12-15 | module-21: 가짜 임베딩 서버와 `smoke-test.ps1 -Semantic`, README(한·영). 스모크로 찾은 것: 색인 상태 줄이 `search.workspace` 처리기를 두 번 등록해 검색 패널이 뜨지 않던 것(고치고 구조 시험 추가), 폴더의 "고침" 이벤트마다 전체 비교하던 것(폴더 고침은 버린다) | tawool83 |
 | 0.3 | 2026-12-15 | module-17 ~ 20 구현 반영: 단어 점수에 폴더 경로 × 2, 묶음 8 → 2와 검색어 양보, 감시 이름 `FolderWatcher`(Core), 외부 주소 확인 시점, 설정 창의 폴더 변경은 묻지 않음, 합치기의 단계(keyword → merged)와 발췌, 가짜 임베딩 서버·스모크는 module-21로 | tawool83 |
 | 0.2 | 2026-12-15 | module-16 구현 반영: `SearchFileTypes`는 `Core/Workspace`(스캐너가 쓴다. Workspace → Search 순환을 피한다), `TextFiles`는 `Core/Search`. 메뉴 숨기기(`PluginMenu`)와 `MarkdownRenderer.ForChat` 삭제 | tawool83 |

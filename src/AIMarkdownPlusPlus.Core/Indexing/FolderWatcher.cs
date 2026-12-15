@@ -39,7 +39,12 @@ namespace AIMarkdownPlusPlus.Core.Indexing
                 InternalBufferSize = 64 * 1024,
             };
             _watcher.Created += (sender, e) => Add(e.FullPath);
-            _watcher.Changed += (sender, e) => Add(e.FullPath);
+            _watcher.Changed += (sender, e) =>
+            {
+                // 폴더의 "고침"은 안의 파일이 바뀌었다는 뜻이고, 그 파일의 이벤트가 따로 온다. 폴더째 다시 비교하지 않는다.
+                if (Directory.Exists(e.FullPath)) return;
+                Add(e.FullPath);
+            };
             _watcher.Deleted += (sender, e) => Add(e.FullPath);
             _watcher.Renamed += OnRenamed;
             _watcher.Error += (sender, e) =>

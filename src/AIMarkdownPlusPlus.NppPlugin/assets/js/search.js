@@ -2,6 +2,7 @@
 // Design Ref: workspace-search §9, §10 - 찾기와 색인은 호스트(C#)가 한다. 여기서는 화면 조작만 한다.
 import { on, post } from './bridge.js';
 import { t } from './i18n.js';
+import { refreshIndexBar } from './index-status.js';
 
 const workspace = document.getElementById('workspace');
 const notice = document.getElementById('notice');
@@ -20,6 +21,9 @@ let queryTimer = 0;
 let querySeq = 0;
 // 지금 화면에 있는 결과의 검색 번호. 늦게 온 앞 검색의 결과는 버린다.
 let shownId = 0;
+// 마지막 결과의 단계와 뜻 결과 수. report()가 쓴다.
+let lastPhase = null;
+let lastSemantic = 0;
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -259,6 +263,8 @@ function report() {
     scanning: lastWorkspace.scanning === true,
     documentCount: typeof lastWorkspace.documentCount === 'number' ? lastWorkspace.documentCount : null,
     results: resultList.children.length,
+    phase: lastPhase,
+    semantic: lastSemantic,
   });
 }
 
@@ -266,6 +272,8 @@ on('search.results', (payload) => {
   // 앞 검색의 늦은 결과는 버린다. 같은 검색의 합친 결과(merged)는 받는다.
   if (payload.id < querySeq || payload.id < shownId) return;
   shownId = payload.id;
+  lastPhase = payload.phase || null;
+  lastSemantic = (payload.items || []).filter((item) => item.kinds.includes('semantic')).length;
   renderResults(payload);
   report();
 });
@@ -273,6 +281,7 @@ on('search.results', (payload) => {
 on('search.workspace', (payload) => {
   lastWorkspace = payload;
   renderWorkspace(payload);
+  refreshIndexBar();
   refreshEmpty();
   report();
 });

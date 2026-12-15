@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Threading.Tasks;
+using AIMarkdownPlusPlus.Core.Indexing;
 using AIMarkdownPlusPlus.Infrastructure.Abstractions;
 using AIMarkdownPlusPlus.Infrastructure.Hosting;
 using AIMarkdownPlusPlus.Infrastructure.NppAdapters;
@@ -15,7 +16,8 @@ namespace AIMarkdownPlusPlus
     ///
     /// 순서: 첫 렌더링 보고를 받는다 → 에디터를 문서 중간으로 스크롤한다 →
     /// 웹 페이지의 상태(테마, 사용자 CSS, 뷰어의 스크롤 위치)를 읽어 로그에 남긴다 →
-    /// 설정 폴더에 smoke-export.html과 smoke-export.pdf를 내보낸다 → 검색 패널을 열어 작업 폴더 상태를 본다 → Notepad++를 닫는다.
+    /// 설정 폴더에 smoke-export.html과 smoke-export.pdf를 내보낸다 → 검색 패널을 열어 작업 폴더 상태를 본다 →
+    /// (뜻 검색이 켜져 있으면) 색인이 끝나기를 기다려 검색어를 넣고 합친 결과에 뜻 결과가 있는지 본다 → Notepad++를 닫는다.
     /// 결과는 로그의 "SMOKE PASS" 또는 "SMOKE FAIL: 이유" 한 줄이다.
     /// </summary>
     internal sealed class SmokeProbe
@@ -24,6 +26,19 @@ namespace AIMarkdownPlusPlus
         private const int ScrollSettleMs = 700;
         private const int TargetLine = 120;
         private const int SearchTimeoutMs = 15000;
+        private const int IndexTimeoutMs = 90000;
+        private const int IndexPollMs = 500;
+
+        /// <summary>뜻 검색 확인에 넣는 검색어. tests\samples\sub\smoke.md에 있는 낱말이다.</summary>
+        private const string MeaningQuery = "스크롤 동기화 문장";
+
+        private const string QueryScript = @"(function () {
+  var query = document.getElementById('query');
+  if (!query || query.closest('[hidden]')) return false;
+  query.value = '" + MeaningQuery + @"';
+  query.dispatchEvent(new Event('input'));
+  return true;
+})()";
 
         /// <summary>이 환경 변수가 1이면 확인을 마친 뒤 Notepad++를 닫지 않는다. 화면을 직접 볼 때 쓴다.</summary>
         private const string HoldVariable = "AIMDPP_SMOKE_HOLD";
@@ -68,11 +83,21 @@ namespace AIMarkdownPlusPlus
         private string _renderProblem;
         private string _viewerProblem;
         private bool _waitingForSearch;
+        private bool _waitingForMeaning;
+        private readonly IWebPage _searchPage;
+        private readonly Func<IndexSnapshot> _indexState;
+        private IUiTimer _indexTimer;
+        private int _indexWaitedMs;
 
+        /// <param name="searchPage">검색 패널의 페이지. 뜻 검색 확인에서 검색어를 넣는다.</param>
+        /// <param name="indexState">색인의 지금 상태. 색인이 없으면 null.</param>
         public SmokeProbe(
             IUiDispatcher ui, IEditorGateway editor, IWebPage page, ViewerModule viewer,
-            ISettingsStore settings, string outputDirectory, Action<string, string> runCommand)
+            ISettingsStore settings, string outputDirectory, Action<string, string> runCommand,
+            IWebPage searchPage = null, Func<IndexSnapshot> indexState = null)
         {
+            _searchPage = searchPage;
+            _indexState = indexState;
             _runCommand = runCommand;
             _ui = ui;
             _editor = editor;
@@ -225,6 +250,11 @@ namespace AIMarkdownPlusPlus
         /// <summary>검색 패널이 작업 폴더의 상태를 그렸다.</summary>
         public void OnSearchRendered(JObject payload)
         {
+            if (_waitingForMeaning)
+            {
+                OnMeaningRendered(payload);
+                return;
+            }
             if (!_waitingForSearch) return;
 
             // 파일을 세는 중이면 끝난 뒤의 보고를 기다린다.
@@ -234,7 +264,80 @@ namespace AIMarkdownPlusPlus
             _timer.Stop();
             Logger.Info("Smoke search: state=" + (string)payload["state"] + ", documents=" + (string)payload["documentCount"]);
             RunExtraCommand();
-            Finish(null);
+
+            if (!_settings.Current.SemanticEnabled || _indexState == null || _searchPage == null)
+            {
+                Finish(null);
+                return;
+            }
+
+            // 뜻 검색: 색인이 끝나기를 기다린다. Design Ref: workspace-search §13
+            _indexTimer = _ui.CreateTimer();
+            _indexWaitedMs = 0;
+            _indexTimer.Start(IndexPollMs, PollIndex);
+        }
+
+        private void PollIndex()
+        {
+            IndexSnapshot state = _indexState();
+            _indexWaitedMs += IndexPollMs;
+            if (state.Status == "done" && state.IndexedFiles > 0)
+            {
+                Logger.Info("Smoke index: files=" + state.IndexedFiles + ", chunks=" + state.IndexedChunks +
+                            ", dims=" + state.Dims + ", embedded=" + state.Embedded + ", seconds=" + state.ElapsedSeconds);
+                Search();
+                return;
+            }
+            if (state.Status == "error" || state.Status == "modelChanged" || state.Status == "off")
+            {
+                Finish("the index stopped: " + state.Status);
+                return;
+            }
+            if (_indexWaitedMs >= IndexTimeoutMs)
+            {
+                Finish("the index did not finish: " + state.Status + " " + (state.Done + state.Failed) + "/" + state.Total);
+                return;
+            }
+            _indexTimer.Start(IndexPollMs, PollIndex);
+        }
+
+        private async void Search()
+        {
+            try
+            {
+                _waitingForMeaning = true;
+                _timer.Start(SearchTimeoutMs, () =>
+                {
+                    if (!_waitingForMeaning) return;
+                    _waitingForMeaning = false;
+                    Finish("no merged search results");
+                });
+                string typed = await _searchPage.EvaluateAsync(QueryScript);
+                if (typed != "true")
+                {
+                    _waitingForMeaning = false;
+                    _timer.Stop();
+                    Finish("the search box is not available");
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.Error("Smoke search failed", ex);
+                Finish("the search probe threw an exception");
+            }
+        }
+
+        /// <summary>검색 결과가 그려졌다. 합친 결과(merged)를 기다린다.</summary>
+        private void OnMeaningRendered(JObject payload)
+        {
+            if ((string)payload["phase"] != "merged") return;
+
+            _waitingForMeaning = false;
+            _timer.Stop();
+            int results = (int?)payload["results"] ?? 0;
+            int semantic = (int?)payload["semantic"] ?? 0;
+            Logger.Info("Smoke meaning search: results=" + results + ", semantic=" + semantic);
+            Finish(semantic > 0 ? null : "the merged results have no meaning results");
         }
 
         /// <summary>

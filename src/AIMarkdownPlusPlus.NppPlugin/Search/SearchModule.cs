@@ -152,7 +152,10 @@ namespace AIMarkdownPlusPlus.Search
             // 경로도 검색어도 싣지 않는다. 상태와 수만 남긴다.
             Logger.Info("Search rendered: state=" + (string)payload["state"] +
                         ", scanning=" + (string)payload["scanning"] +
-                        ", documents=" + (string)payload["documentCount"]);
+                        ", documents=" + (string)payload["documentCount"] +
+                        ", phase=" + (string)payload["phase"] +
+                        ", results=" + (string)payload["results"] +
+                        ", semantic=" + (string)payload["semantic"]);
 
             Action<JObject> handler = Rendered;
             if (handler != null) handler(payload);

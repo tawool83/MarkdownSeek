@@ -227,7 +227,9 @@ namespace AIMarkdownPlusPlus
                 var search = (SearchModule)_slots[1].Module;
                 _smokeProbe = new SmokeProbe(
                     _ui, editor, _slots[0].Panel.Page, viewer, _settings, _configDirectory,
-                    (module, key) => RunModuleCommand(_slots.First(slot => slot.Manifest.Name == module), key));
+                    (module, key) => RunModuleCommand(_slots.First(slot => slot.Manifest.Name == module), key),
+                    _slots[1].Panel.Page,
+                    search.Index == null ? null : (Func<IndexSnapshot>)(() => search.Index.Service.Current));
                 viewer.Rendered += _smokeProbe.OnViewerRendered;
                 search.Rendered += _smokeProbe.OnSearchRendered;
             }

@@ -167,6 +167,11 @@ function renderDetail() {
   detail.append(actions);
 }
 
+/** 작업 폴더 상태가 바뀌면 search.js가 부른다(bridge는 메시지 종류마다 처리기를 하나만 받는다). */
+export function refreshIndexBar() {
+  render();
+}
+
 function render() {
   const visible = workspace.dataset.state === 'ok' && state.status && state.status !== 'off';
   bar.hidden = !visible;
@@ -180,6 +185,3 @@ on('search.indexState', (payload) => {
   state = payload || { status: 'off' };
   render();
 });
-
-// 작업 폴더 상태가 바뀌면(폴더 없음 등) 상태 줄을 다시 정한다.
-on('search.workspace', () => render());
