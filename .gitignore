@@ -280,3 +280,4 @@ __pycache__/
 # MarkdownSeek
 dist/
 .bkit/
+release/

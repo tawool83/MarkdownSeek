@@ -92,7 +92,7 @@ catch [System.UnauthorizedAccessException] {
     throw "No permission to write to $target. Run this script from an elevated (administrator) PowerShell."
 }
 
-# ProductVersion looks like "0.1.0+<commit>"; show the version part only.
+# ProductVersion looks like "1.0.0+<commit>"; show the version part only.
 $version = ((Get-Item (Join-Path $target "$pluginName.dll")).VersionInfo.ProductVersion -split '\+')[0]
 Write-Host "Installed $pluginName $version to $target"
 Write-Host 'Start Notepad++ and open Plugins > MarkdownSeek.'
