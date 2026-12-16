@@ -46,7 +46,7 @@ namespace MarkdownSeek.Infrastructure.Settings
         /// <summary>언어 이름은 번역하지 않는다. 그 언어를 쓰는 사람이 읽어야 한다.</summary>
         private static string[] LanguageNames => new[]
         {
-            UiText.T("자동 (Windows 표시 언어)", "Automatic (Windows display language)"),
+            UiText.T("자동 (Notepad++ 언어)", "Automatic (Notepad++ language)"),
             "한국어",
             "English",
         };

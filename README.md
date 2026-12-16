@@ -131,7 +131,7 @@ The UI is Korean or English. Choose it on the General tab of the settings dialog
 
 | Setting | What it does |
 |---------|--------------|
-| Automatic (default) | Korean when the Windows display language is Korean, English otherwise |
+| Automatic (default) | Follows the Notepad++ language (Settings > Preferences > General > Localization): Korean when Notepad++ is in Korean, English otherwise |
 | 한국어 | Always Korean |
 | English | Always English |
 

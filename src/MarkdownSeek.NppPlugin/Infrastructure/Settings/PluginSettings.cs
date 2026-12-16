@@ -39,7 +39,7 @@ namespace MarkdownSeek.Infrastructure.Settings
         // 일반
         public ThemeMode Theme { get; set; } = ThemeMode.FollowNpp;
 
-        /// <summary>화면 언어: "auto"(Windows 표시 언어), "ko", "en". Notepad++를 다시 켜면 적용된다.</summary>
+        /// <summary>화면 언어: "auto"(Notepad++의 언어), "ko", "en". Notepad++를 다시 켜면 적용된다.</summary>
         public string UiLanguage { get; set; } = "auto";
         public bool SyncScroll { get; set; } = true;
 
