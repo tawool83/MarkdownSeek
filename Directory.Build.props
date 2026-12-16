@@ -1,7 +1,7 @@
 <Project>
   <!-- Design Ref: §2.5 — 모든 프로젝트가 공유하는 빌드 설정 -->
   <PropertyGroup>
-    <Version>0.1.0</Version>
+    <Version>1.0.0</Version>
     <Authors>tawool83</Authors>
     <Product>MarkdownSeek</Product>
     <Copyright>Copyright (c) 2017 Savas Ziplies, Copyright (c) 2026 tawool83</Copyright>
