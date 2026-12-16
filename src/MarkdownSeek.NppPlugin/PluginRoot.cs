@@ -154,7 +154,9 @@ namespace MarkdownSeek
             if (NppSession.MigrationError != null) Logger.Warn("Settings could not be moved from " + LegacyConfig.LegacyName + ": " + NppSession.MigrationError);
 
             // 화면 글의 언어를 메뉴를 등록하기 전에 정한다. 설정을 읽지 못해도(아래 catch) 글은 필요하므로
-            // 먼저 Windows 표시 언어를 따라 두고, 설정을 읽으면 그 값으로 다시 정한다. Design Ref: i18n
+            // 먼저 Notepad++의 언어를 따라 두고, 설정을 읽으면 그 값으로 다시 정한다. Design Ref: i18n
+            _nppLanguage = NppLanguage.FromPluginConfigDirectory(_configDirectory);
+            Logger.Info("Notepad++ language: " + (_nppLanguage ?? "unknown"));
             UseLanguage(UiText.Auto);
 
             // Design Ref: §6.1 — 의존 DLL(Markdig, Newtonsoft.Json 등)이 빠져 있어도 메뉴는 등록하고,
@@ -184,10 +186,13 @@ namespace MarkdownSeek
             UseLanguage(_settings.Current.UiLanguage);
         }
 
+        /// <summary>Notepad++의 화면 언어("ko", "en"). 모르면 null. 언어 설정이 "자동"일 때 따른다.</summary>
+        private static string _nppLanguage;
+
         /// <summary>설정값(auto, ko, en)을 플러그인과 Core의 화면 글에 적용한다.</summary>
         private static void UseLanguage(string setting)
         {
-            UiText.Use(UiText.Resolve(setting));
+            UiText.Use(UiText.Resolve(setting, _nppLanguage));
             CoreText.English = UiText.English;
         }
 

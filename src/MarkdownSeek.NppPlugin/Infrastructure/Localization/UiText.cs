@@ -18,10 +18,14 @@ namespace MarkdownSeek.Infrastructure.Localization
         /// <summary>"ko" 또는 "en". 웹 페이지의 app.init에 실린다.</summary>
         public static string Language => English ? EnglishCode : Korean;
 
-        /// <summary>설정값(auto, ko, en)을 실제 언어로. auto는 Windows 표시 언어가 한국어면 한국어, 아니면 영어.</summary>
-        public static string Resolve(string setting)
+        /// <summary>
+        /// 설정값(auto, ko, en)을 실제 언어로. auto는 Notepad++의 언어(nppLanguage)를 따른다.
+        /// 그것을 모르면 Windows 표시 언어가 한국어면 한국어, 아니면 영어.
+        /// </summary>
+        public static string Resolve(string setting, string nppLanguage = null)
         {
             if (setting == Korean || setting == EnglishCode) return setting;
+            if (nppLanguage == Korean || nppLanguage == EnglishCode) return nppLanguage;
             return CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ko" ? Korean : EnglishCode;
         }
 
